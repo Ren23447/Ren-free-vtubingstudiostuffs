@@ -144,6 +144,14 @@
     .meter-fill { position: absolute; top: 0; bottom: 0; left: 50%; width: 0; background: var(--accent); border-radius: 99px; }
     .meter-value { text-align: right; font-variant-numeric: tabular-nums; }
 
+    .tuning-card { padding: 16px; }
+    .tuning-row { display: grid; grid-template-columns: 1fr minmax(100px, 1.5fr) 48px; align-items: center; gap: 10px; margin-top: 10px; color: var(--muted); font-size: 13px; }
+    .tuning-row input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .tuning-value { color: var(--text); text-align: right; font-variant-numeric: tabular-nums; }
+    .tuning-group + .tuning-group { margin-top: 15px; padding-top: 13px; border-top: 1px solid var(--border); }
+    .tuning-subtitle { margin: 0; color: var(--text); font-size: 13px; font-weight: 700; }
+    .tuning-actions { margin-top: 13px; }
+
     .status-line { display: flex; align-items: center; gap: 8px; padding: 12px 14px; color: var(--muted); }
     .status-dot { width: 9px; height: 9px; flex: none; border-radius: 50%; background: #777d91; }
     .status-dot.live { background: var(--green); box-shadow: 0 0 12px #6ee7b788; }
@@ -224,6 +232,51 @@
             <span class="meter-value" id="yValue">0.00</span>
           </div>
         </section>
+
+        <section class="card tuning-card" aria-label="Avatar image and tracking adjustments">
+          <h2>Image placement &amp; tracking</h2>
+          <p>Center your eyes, then calibrate. Adjust the image overlays to fit your avatar.</p>
+          <div class="tuning-group">
+            <h3 class="tuning-subtitle">Head image</h3>
+            <label class="tuning-row"><span>Size</span>
+              <input id="headScale" type="range" min="50" max="160" value="100" />
+              <span class="tuning-value" id="headScaleValue">100%</span>
+            </label>
+            <label class="tuning-row"><span>Horizontal</span>
+              <input id="headOffsetX" type="range" min="-30" max="30" value="0" />
+              <span class="tuning-value" id="headOffsetXValue">0%</span>
+            </label>
+            <label class="tuning-row"><span>Vertical</span>
+              <input id="headOffsetY" type="range" min="-30" max="30" value="0" />
+              <span class="tuning-value" id="headOffsetYValue">0%</span>
+            </label>
+          </div>
+          <div class="tuning-group">
+            <h3 class="tuning-subtitle">Eye image</h3>
+            <label class="tuning-row"><span>Size</span>
+              <input id="eyesScale" type="range" min="50" max="180" value="100" />
+              <span class="tuning-value" id="eyesScaleValue">100%</span>
+            </label>
+            <label class="tuning-row"><span>Horizontal</span>
+              <input id="eyesOffsetX" type="range" min="-25" max="25" value="0" />
+              <span class="tuning-value" id="eyesOffsetXValue">0%</span>
+            </label>
+            <label class="tuning-row"><span>Vertical</span>
+              <input id="eyesOffsetY" type="range" min="-25" max="25" value="0" />
+              <span class="tuning-value" id="eyesOffsetYValue">0%</span>
+            </label>
+          </div>
+          <div class="tuning-group">
+            <h3 class="tuning-subtitle">Horizontal tracking</h3>
+            <label class="tuning-row"><span>Sensitivity</span>
+              <input id="gazeSensitivity" type="range" min="75" max="250" value="150" />
+              <span class="tuning-value" id="gazeSensitivityValue">150%</span>
+            </label>
+          </div>
+          <div class="tuning-actions">
+            <button id="resetTuningBtn">Reset image adjustments</button>
+          </div>
+        </section>
       </div>
     </section>
 
@@ -264,7 +317,12 @@
       filteredNose: null,
       horizontalDirection: "forward",
       eyeSprites: {},
-      headSprite: null
+      headSprite: null,
+      art: {
+        head: { scale: 1, x: 0, y: 0 },
+        eyes: { scale: 1, x: 0, y: 0 }
+      },
+      gazeSensitivity: 1.5
     };
 
     function setStatus(message, kind = "idle") {
@@ -337,7 +395,7 @@
       if (state.baseline.noseYaw === null) state.baseline.noseYaw = state.filtered.noseYaw;
 
       const headTurn = state.filtered.noseYaw - state.baseline.noseYaw;
-      const x = state.filtered.x - state.baseline.x - headTurn * 0.8;
+      const x = (state.filtered.x - state.baseline.x - headTurn * 0.8) * state.gazeSensitivity;
       let candidate = state.horizontalDirection;
       if (state.horizontalDirection === "forward") {
         if (x >= 0.15) candidate = "right";
@@ -411,10 +469,13 @@
       const leftEye = meanPoint(landmarks, [33, 133]);
       const rightEye = meanPoint(landmarks, [263, 362]);
       const eyeDistance = Math.hypot(rightEye.x - leftEye.x, rightEye.y - leftEye.y) * overlay.width;
-      const width = Math.min(overlay.width * 0.58, eyeDistance * 3.15);
+      const width = Math.min(
+        overlay.width * 0.92,
+        Math.min(overlay.width * 0.58, eyeDistance * 3.15) * state.art.head.scale
+      );
       const height = width * image.naturalHeight / image.naturalWidth;
-      const x = nosePoint.x * overlay.width - width / 2;
-      const y = nosePoint.y * overlay.height - height * 0.51;
+      const x = nosePoint.x * overlay.width - width / 2 + state.art.head.x * overlay.width / 100;
+      const y = nosePoint.y * overlay.height - height * 0.51 + state.art.head.y * overlay.height / 100;
       ctx.drawImage(image, x, y, width, height);
     }
 
@@ -441,12 +502,15 @@
         rightEyeFromNose.x - leftEyeFromNose.x,
         rightEyeFromNose.y - leftEyeFromNose.y
       );
-      const width = Math.min(overlay.width * 0.85, interocularDistance * overlay.width * 2.7);
+      const width = Math.min(
+        overlay.width * 0.96,
+        interocularDistance * overlay.width * 2.7 * state.art.eyes.scale
+      );
       const height = width * image.naturalHeight / image.naturalWidth;
       const verticalOffset = Math.max(-1, Math.min(1, vertical)) * overlay.height * 0.08;
-      const x = eyeAnchor.x * overlay.width - width / 2;
+      const x = eyeAnchor.x * overlay.width - width / 2 + state.art.eyes.x * overlay.width / 100;
       const eyeLineY = eyeAnchor.y * overlay.height;
-      const y = eyeLineY + verticalOffset - height * 0.6;
+      const y = eyeLineY + verticalOffset - height * 0.6 + state.art.eyes.y * overlay.height / 100;
       ctx.drawImage(image, x, y, width, height);
     }
 
@@ -663,6 +727,48 @@
       setStatus("Center calibrated · move your eyes to track", "live");
     });
 
+    function syncTuningControls() {
+      for (const [group, values] of Object.entries(state.art)) {
+        for (const [axis, value] of Object.entries(values)) {
+          const inputId = `${group === "eyes" ? "eyes" : "head"}${axis === "scale" ? "Scale" : `Offset${axis.toUpperCase()}`}`;
+          const valueId = `${inputId}Value`;
+          const input = document.getElementById(inputId);
+          const output = document.getElementById(valueId);
+          input.value = String(Math.round(value * (axis === "scale" ? 100 : 1)));
+          output.textContent = `${input.value}${axis === "scale" ? "%" : "%"}`;
+        }
+      }
+      document.getElementById("gazeSensitivity").value = String(Math.round(state.gazeSensitivity * 100));
+      document.getElementById("gazeSensitivityValue").textContent =
+        `${document.getElementById("gazeSensitivity").value}%`;
+    }
+
+    for (const group of ["head", "eyes"]) {
+      for (const axis of ["scale", "x", "y"]) {
+        const inputId = `${group === "eyes" ? "eyes" : "head"}${axis === "scale" ? "Scale" : `Offset${axis.toUpperCase()}`}`;
+        const input = document.getElementById(inputId);
+        input.addEventListener("input", () => {
+          const value = Number(input.value);
+          state.art[group][axis] = axis === "scale" ? value / 100 : value;
+          document.getElementById(`${inputId}Value`).textContent = `${input.value}%`;
+        });
+      }
+    }
+
+    document.getElementById("gazeSensitivity").addEventListener("input", (event) => {
+      state.gazeSensitivity = Number(event.target.value) / 100;
+      document.getElementById("gazeSensitivityValue").textContent = `${event.target.value}%`;
+    });
+
+    document.getElementById("resetTuningBtn").addEventListener("click", () => {
+      state.art = {
+        head: { scale: 1, x: 0, y: 0 },
+        eyes: { scale: 1, x: 0, y: 0 }
+      };
+      syncTuningControls();
+    });
+
+    syncTuningControls();
     window.addEventListener("pagehide", stopCamera);
   </script>
 </body>
