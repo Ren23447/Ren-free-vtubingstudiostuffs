@@ -319,7 +319,9 @@
       eyeSprites: {},
       headSprite: null,
       hairSprite: null,
-      hairMotion: { x: 0, y: 0, rotation: 0 },
+      hairMotion: { x: 0, y: 0, rotation: 0, vx: 0, vy: 0, rotationVelocity: 0 },
+      hairHeadVelocity: { x: 0, y: 0 },
+      previousHairHeadVelocity: { x: 0, y: 0 },
       previousHairAnchor: null,
       lastHairMotionTime: 0,
       art: {
@@ -487,9 +489,12 @@
       const headTop = nosePoint.y * overlay.height - headHeight * 0.51 +
         state.art.head.y * overlay.height / 100;
       const pivotY = headHeight * 0.15;
+      const idlePhase = performance.now() / 1200;
+      const idleX = Math.sin(idlePhase) * 1.2;
+      const idleRotation = Math.sin(idlePhase - 0.6) * 0.004;
       ctx.save();
-      ctx.translate(centerX + state.hairMotion.x, headTop + pivotY + state.hairMotion.y);
-      ctx.rotate(state.hairMotion.rotation);
+      ctx.translate(centerX + state.hairMotion.x + idleX, headTop + pivotY + state.hairMotion.y);
+      ctx.rotate(state.hairMotion.rotation + idleRotation);
       ctx.drawImage(image, -width / 2, -pivotY - headHeight * 0.035, width, height);
       ctx.restore();
     }
@@ -502,21 +507,39 @@
         return;
       }
 
-      const elapsed = Math.max(1, Math.min(100, now - state.lastHairMotionTime));
-      const velocityX = (nosePoint.x - state.previousHairAnchor.x) * overlay.width * 1000 / elapsed;
-      const velocityY = (nosePoint.y - state.previousHairAnchor.y) * overlay.height * 1000 / elapsed;
+      const elapsedMs = Math.max(1, Math.min(100, now - state.lastHairMotionTime));
+      const elapsed = elapsedMs / 1000;
+      const velocityX = (nosePoint.x - state.previousHairAnchor.x) * overlay.width / elapsed;
+      const velocityY = (nosePoint.y - state.previousHairAnchor.y) * overlay.height / elapsed;
       state.previousHairAnchor = { ...nosePoint };
       state.lastHairMotionTime = now;
 
-      const movingX = Math.abs(velocityX) < 35 ? 0 : velocityX;
-      const movingY = Math.abs(velocityY) < 35 ? 0 : velocityY;
-      const targetX = Math.max(-7, Math.min(7, -movingX * 0.025));
-      const targetY = Math.max(-6, Math.min(6, -movingY * 0.018));
-      const targetRotation = Math.max(-0.075, Math.min(0.075, -movingX * 0.00045));
-      const follow = 1 - Math.exp(-elapsed / 130);
-      state.hairMotion.x += (targetX - state.hairMotion.x) * follow;
-      state.hairMotion.y += (targetY - state.hairMotion.y) * follow;
-      state.hairMotion.rotation += (targetRotation - state.hairMotion.rotation) * follow;
+      const velocityFollow = 1 - Math.exp(-elapsed / 0.09);
+      state.hairHeadVelocity.x += (velocityX - state.hairHeadVelocity.x) * velocityFollow;
+      state.hairHeadVelocity.y += (velocityY - state.hairHeadVelocity.y) * velocityFollow;
+      const accelerationX = (state.hairHeadVelocity.x - state.previousHairHeadVelocity.x) / elapsed;
+      const accelerationY = (state.hairHeadVelocity.y - state.previousHairHeadVelocity.y) / elapsed;
+      state.previousHairHeadVelocity = { ...state.hairHeadVelocity };
+
+      state.hairMotion.vx -= Math.max(-1800, Math.min(1800, accelerationX)) * 0.035;
+      state.hairMotion.vy -= Math.max(-1400, Math.min(1400, accelerationY)) * 0.018;
+      state.hairMotion.rotationVelocity -= Math.max(-1800, Math.min(1800, accelerationX)) * 0.000055;
+
+      const steps = Math.max(1, Math.ceil(elapsed / 0.012));
+      const step = elapsed / steps;
+      for (let index = 0; index < steps; index++) {
+        state.hairMotion.vx += (-state.hairMotion.x * 26 - state.hairMotion.vx * 7.5) * step;
+        state.hairMotion.vy += (-state.hairMotion.y * 22 - state.hairMotion.vy * 7) * step;
+        state.hairMotion.rotationVelocity +=
+          (-state.hairMotion.rotation * 25 - state.hairMotion.rotationVelocity * 7.5) * step;
+        state.hairMotion.x += state.hairMotion.vx * step;
+        state.hairMotion.y += state.hairMotion.vy * step;
+        state.hairMotion.rotation += state.hairMotion.rotationVelocity * step;
+      }
+
+      state.hairMotion.x = Math.max(-12, Math.min(12, state.hairMotion.x));
+      state.hairMotion.y = Math.max(-8, Math.min(8, state.hairMotion.y));
+      state.hairMotion.rotation = Math.max(-0.12, Math.min(0.12, state.hairMotion.rotation));
     }
 
     function drawHeadArtwork(landmarks, nosePoint) {
@@ -640,7 +663,9 @@
         state.horizontalDirection = "forward";
         state.filteredEyes = { left: null, right: null };
         state.filteredNose = null;
-        state.hairMotion = { x: 0, y: 0, rotation: 0 };
+        state.hairMotion = { x: 0, y: 0, rotation: 0, vx: 0, vy: 0, rotationVelocity: 0 };
+        state.hairHeadVelocity = { x: 0, y: 0 };
+        state.previousHairHeadVelocity = { x: 0, y: 0 };
         state.previousHairAnchor = null;
         state.lastHairMotionTime = 0;
         calibrateBtn.disabled = true;
@@ -737,7 +762,9 @@
         state.horizontalDirection = "forward";
         state.filteredEyes = { left: null, right: null };
         state.filteredNose = null;
-        state.hairMotion = { x: 0, y: 0, rotation: 0 };
+        state.hairMotion = { x: 0, y: 0, rotation: 0, vx: 0, vy: 0, rotationVelocity: 0 };
+        state.hairHeadVelocity = { x: 0, y: 0 };
+        state.previousHairHeadVelocity = { x: 0, y: 0 };
         state.previousHairAnchor = null;
         state.lastHairMotionTime = 0;
         placeholder.hidden = true;
