@@ -167,7 +167,7 @@
       <div>
         <div class="eyebrow">Local webcam demo</div>
         <h1>Eye Tracker</h1>
-        <p>Track iris landmarks and estimate where your eyes are looking.</p>
+        <p>Track your gaze and nose, with directional eye art driven by your eye movement.</p>
       </div>
       <div class="status-line" aria-live="polite">
         <span class="status-dot" id="statusDot"></span>
@@ -182,7 +182,7 @@
           <canvas id="overlay" aria-label="Black screen showing only the tracked eye dots"></canvas>
           <div class="camera-placeholder" id="placeholder">
             <span class="icon" aria-hidden="true">◎</span>
-            Choose <strong>Start camera</strong> and allow camera access. The camera feed is hidden; only tracked eye dots appear on black.
+            Choose <strong>Start camera</strong> and allow camera access. The camera feed stays hidden; directional eye art and tracking dots appear on black.
           </div>
         </div>
         <div class="camera-controls">
@@ -197,6 +197,7 @@
           <h2>Estimated gaze</h2>
           <div class="gaze-direction" id="gazeDirection">—</div>
           <div class="gaze-detail" id="gazeDetail">Waiting for face</div>
+          <div class="gaze-detail" id="spriteReadout">Eye art: forward</div>
         </section>
 
         <div class="eye-values">
@@ -253,7 +254,9 @@
       lastVideoTime: -1,
       latest: null,
       baseline: { x: 0, y: 0 },
-      filtered: { x: 0, y: 0 }
+      filtered: { x: 0, y: 0 },
+      horizontalDirection: "forward",
+      eyeSprites: {}
     };
 
     function setStatus(message, kind = "idle") {
@@ -308,6 +311,63 @@
         `Horizontal ${x.toFixed(2)} · Vertical ${y.toFixed(2)} · approximate`;
     }
 
+    function loadEyeSprites() {
+      const sources = {
+        forward: "EyesLookF.png",
+        left: "EyeslookL2.png",
+        right: "EyesLookR.png"
+      };
+      return Promise.all(Object.entries(sources).map(([direction, source]) => new Promise((resolve) => {
+        const image = new Image();
+        image.onload = () => resolve([direction, image]);
+        image.onerror = () => resolve([direction, null]);
+        image.src = source;
+      }))).then((entries) => {
+        state.eyeSprites = Object.fromEntries(entries.filter(([, image]) => image));
+      });
+    }
+
+    function drawEyeArtwork(horizontal, vertical) {
+      if (Math.abs(horizontal) > 0.2) {
+        state.horizontalDirection = horizontal > 0 ? "right" : "left";
+      } else if (Math.abs(horizontal) < 0.12) {
+        state.horizontalDirection = "forward";
+      }
+
+      const image = state.eyeSprites[state.horizontalDirection];
+      const directionNames = { forward: "EyesLookF.png", left: "EyeslookL2.png", right: "EyesLookR.png" };
+      document.getElementById("spriteReadout").textContent =
+        `Eye art: ${directionNames[state.horizontalDirection]}`;
+      if (!image) return;
+
+      const width = Math.min(overlay.width * 0.72, 960);
+      const height = width * image.naturalHeight / image.naturalWidth;
+      const verticalOffset = Math.max(-1, Math.min(1, vertical)) * overlay.height * 0.08;
+      const x = (overlay.width - width) / 2;
+      const y = overlay.height * 0.39 + verticalOffset - height / 2;
+      ctx.drawImage(image, x, y, width, height);
+    }
+
+    function drawNose(landmarks) {
+      const nose = landmarks[1];
+      if (!nose) return;
+      const x = nose.x * overlay.width;
+      const y = nose.y * overlay.height;
+      const radius = Math.max(6, overlay.width * 0.007);
+      ctx.save();
+      ctx.shadowColor = "#ef4444";
+      ctx.shadowBlur = Math.max(12, radius * 2);
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fillStyle = "#ef4444";
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = Math.max(2, overlay.width * 0.0025);
+      ctx.strokeStyle = "#fff";
+      ctx.stroke();
+      ctx.restore();
+    }
+
     function drawEye(eye, color) {
       const x = eye.iris.x * overlay.width;
       const y = eye.iris.y * overlay.height;
@@ -339,6 +399,7 @@
         document.getElementById("gazeDetail").textContent = "Move into view and face the camera";
         document.getElementById("leftEyeReadout").textContent = "X — · Y —";
         document.getElementById("rightEyeReadout").textContent = "X — · Y —";
+        document.getElementById("spriteReadout").textContent = "Eye art: waiting for face";
         setMeter("xMeter", "xValue", 0);
         setMeter("yMeter", "yValue", 0);
         return;
@@ -350,11 +411,12 @@
       state.filtered.x += (state.latest.x - state.filtered.x) * 0.35;
       state.filtered.y += (state.latest.y - state.filtered.y) * 0.35;
 
-      drawEye(left, "#6ee7b7");
-      drawEye(right, "#c4b5fd");
-
       const x = state.filtered.x - state.baseline.x;
       const y = state.filtered.y - state.baseline.y;
+      drawEyeArtwork(x, y);
+      drawEye(left, "#6ee7b7");
+      drawEye(right, "#c4b5fd");
+      drawNose(landmarks);
       document.getElementById("leftEyeReadout").textContent = `X ${left.x.toFixed(2)} · Y ${left.y.toFixed(2)}`;
       document.getElementById("rightEyeReadout").textContent = `X ${right.x.toFixed(2)} · Y ${right.y.toFixed(2)}`;
       setMeter("xMeter", "xValue", x);
@@ -393,6 +455,7 @@
           throw new Error("The eye-tracking library could not load. Check your internet connection and reload.");
         }
 
+        await loadEyeSprites();
         state.stream = await navigator.mediaDevices.getUserMedia({
           audio: false,
           video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }
