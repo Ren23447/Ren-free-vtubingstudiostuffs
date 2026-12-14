@@ -277,6 +277,9 @@
           <button id="toolMove" class="active">Move / Scale</button>
           <button id="toolBrush">Brush</button>
           <button id="toolEraser">Eraser</button>
+          <button id="toolBlur" title="Soften details under the brush">Blur</button>
+          <button id="toolSharpen" title="Increase detail contrast under the brush">Sharpen</button>
+          <button id="toolFade" title="Gradually reduce opacity under the brush">Fade</button>
           <button id="toolWand">Magic Erase</button>
           <button id="toolLasso">Lasso</button>
           <button id="toolPan">Pan View</button>
@@ -292,7 +295,15 @@
       </div>
 
       <div class="box">
-        <h3>Brush &amp; Eraser</h3>
+        <h3>Brush Settings</h3>
+        <div class="row">
+          <label for="brushType">Brush type</label>
+          <select id="brushType">
+            <option value="round">Hard round</option>
+            <option value="soft">Soft round</option>
+            <option value="square">Square</option>
+          </select>
+        </div>
         <div class="row">
           <label for="colorPicker">Color</label>
           <input type="color" id="colorPicker" value="#ec4899" />
@@ -312,6 +323,7 @@
           <input type="range" id="wandTol" min="1" max="120" value="28" />
           <span id="wandTolVal">28</span>
         </div>
+        <div class="note">Opacity controls brush strength. Fade gradually removes opacity; Blur and Sharpen adjust detail under the brush.</div>
       </div>
 
       <div class="box">
@@ -391,6 +403,7 @@
       color: "#ec4899",
       brushSize: 14,
       brushOpacity: 1,
+      brushType: "round",
       wandTol: 28,
       smoothMode: "high",
       zoom: 0.35,
@@ -609,12 +622,16 @@
 
       vctx.restore();
 
-      if (state.pointerScreen && (state.tool === "brush" || state.tool === "eraser")) {
+      if (state.pointerScreen && ["brush", "eraser", "blur", "sharpen", "fade"].includes(state.tool)) {
         const activeLayer = getActiveLayer();
         const radius = state.brushSize * Math.abs(activeLayer?.scale || 1) * state.zoom / 2;
         vctx.save();
         vctx.beginPath();
-        vctx.arc(state.pointerScreen.x, state.pointerScreen.y, Math.max(1, radius), 0, Math.PI * 2);
+        if (state.brushType === "square") {
+          vctx.rect(state.pointerScreen.x - radius, state.pointerScreen.y - radius, radius * 2, radius * 2);
+        } else {
+          vctx.arc(state.pointerScreen.x, state.pointerScreen.y, Math.max(1, radius), 0, Math.PI * 2);
+        }
         vctx.lineWidth = 3;
         vctx.strokeStyle = "rgba(17, 19, 26, 0.95)";
         vctx.stroke();
@@ -631,23 +648,129 @@
 
     function paintStrokeOnLayer(layer, a, b) {
       const lctx = layer.canvas.getContext("2d");
+      if (["blur", "sharpen"].includes(state.tool)) {
+        applyBrushEffect(layer, a, b);
+        return;
+      }
+
       lctx.save();
-      lctx.globalAlpha = state.brushOpacity;
-      lctx.lineCap = "round";
-      lctx.lineJoin = "round";
+      lctx.globalAlpha = state.tool === "fade" ? state.brushOpacity * 0.2 : state.brushOpacity;
+      lctx.lineCap = state.brushType === "square" ? "square" : "round";
+      lctx.lineJoin = state.brushType === "square" ? "miter" : "round";
       lctx.lineWidth = state.brushSize;
-      if (state.tool === "eraser") {
+      if (state.tool === "eraser" || state.tool === "fade") {
         lctx.globalCompositeOperation = "destination-out";
         lctx.strokeStyle = "#000000";
       } else {
         lctx.globalCompositeOperation = "source-over";
         lctx.strokeStyle = state.color;
       }
-      lctx.beginPath();
-      lctx.moveTo(a.x, a.y);
-      lctx.lineTo(b.x, b.y);
-      lctx.stroke();
+      if (a.x === b.x && a.y === b.y && state.brushType !== "soft") {
+        if (state.brushType === "square") {
+          lctx.fillStyle = lctx.strokeStyle;
+          lctx.fillRect(a.x - state.brushSize / 2, a.y - state.brushSize / 2, state.brushSize, state.brushSize);
+        } else {
+          lctx.fillStyle = lctx.strokeStyle;
+          lctx.beginPath();
+          lctx.arc(a.x, a.y, state.brushSize / 2, 0, Math.PI * 2);
+          lctx.fill();
+        }
+      } else if (state.brushType === "soft" && ["brush", "eraser", "fade"].includes(state.tool)) {
+        const distance = Math.hypot(b.x - a.x, b.y - a.y);
+        const spacing = Math.max(1, state.brushSize * 0.15);
+        const steps = Math.max(1, Math.ceil(distance / spacing));
+        for (let i = 0; i <= steps; i++) {
+          const x = a.x + (b.x - a.x) * i / steps;
+          const y = a.y + (b.y - a.y) * i / steps;
+          const radius = state.brushSize / 2;
+          const gradient = lctx.createRadialGradient(x, y, 0, x, y, radius);
+          gradient.addColorStop(0, state.tool === "brush" ? state.color : "rgba(0,0,0,1)");
+          gradient.addColorStop(1, state.tool === "brush" ? `${state.color}00` : "rgba(0,0,0,0)");
+          lctx.fillStyle = gradient;
+          lctx.beginPath();
+          lctx.arc(x, y, radius, 0, Math.PI * 2);
+          lctx.fill();
+        }
+      } else {
+        lctx.beginPath();
+        lctx.moveTo(a.x, a.y);
+        lctx.lineTo(b.x, b.y);
+        lctx.stroke();
+      }
       lctx.restore();
+    }
+
+    function applyBrushEffect(layer, a, b) {
+      const step = Math.max(1, state.brushSize * 0.2);
+      const distance = Math.hypot(b.x - a.x, b.y - a.y);
+      const steps = Math.max(1, Math.ceil(distance / step));
+      for (let i = 0; i <= steps; i++) {
+        const x = a.x + (b.x - a.x) * i / steps;
+        const y = a.y + (b.y - a.y) * i / steps;
+        const radius = Math.max(1, state.brushSize / 2);
+        const padding = state.tool === "blur" ? 12 : 1;
+        const left = Math.max(0, Math.floor(x - radius - padding));
+        const top = Math.max(0, Math.floor(y - radius - padding));
+        const right = Math.min(layer.canvas.width, Math.ceil(x + radius + padding));
+        const bottom = Math.min(layer.canvas.height, Math.ceil(y + radius + padding));
+        if (right <= left || bottom <= top) continue;
+
+        const patch = document.createElement("canvas");
+        patch.width = right - left;
+        patch.height = bottom - top;
+        const pctx = patch.getContext("2d", { willReadFrequently: state.tool === "sharpen" });
+        pctx.drawImage(layer.canvas, left, top, patch.width, patch.height, 0, 0, patch.width, patch.height);
+
+        if (state.tool === "blur") {
+          const lctx = layer.canvas.getContext("2d");
+          lctx.save();
+          lctx.beginPath();
+          if (state.brushType === "square") {
+            lctx.rect(x - radius, y - radius, radius * 2, radius * 2);
+          } else {
+            lctx.arc(x, y, radius, 0, Math.PI * 2);
+          }
+          lctx.clip();
+          lctx.globalAlpha = state.brushOpacity;
+          lctx.filter = "blur(3px)";
+          lctx.drawImage(patch, left, top);
+          lctx.restore();
+          continue;
+        }
+
+        const image = pctx.getImageData(0, 0, patch.width, patch.height);
+        const source = image.data;
+        const original = new Uint8ClampedArray(source);
+        for (let py = 1; py < patch.height - 1; py++) {
+          for (let px = 1; px < patch.width - 1; px++) {
+            const docX = left + px;
+            const docY = top + py;
+            if (state.brushType === "square"
+              ? Math.abs(docX - x) > radius || Math.abs(docY - y) > radius
+              : (docX - x) ** 2 + (docY - y) ** 2 > radius ** 2) continue;
+            const index = (py * patch.width + px) * 4;
+            for (let channel = 0; channel < 3; channel++) {
+              const center = original[index + channel];
+              const neighbors = original[index - 4 + channel] + original[index + 4 + channel] +
+                original[index - patch.width * 4 + channel] + original[index + patch.width * 4 + channel];
+              const sharpened = Math.max(0, Math.min(255, center * 5 - neighbors));
+              source[index + channel] = center + (sharpened - center) * state.brushOpacity;
+            }
+          }
+        }
+        pctx.putImageData(image, 0, 0);
+        const lctx = layer.canvas.getContext("2d");
+        lctx.save();
+        lctx.beginPath();
+        if (state.brushType === "square") {
+          lctx.rect(x - radius, y - radius, radius * 2, radius * 2);
+        } else {
+          lctx.arc(x, y, radius, 0, Math.PI * 2);
+        }
+        lctx.clip();
+        lctx.drawImage(patch, left, top);
+        lctx.restore();
+      }
     }
 
     function magicEraseAt(layer, pt) {
@@ -792,11 +915,11 @@
 
     function setTool(t) {
       state.tool = t;
-      ["move", "brush", "eraser", "wand", "lasso", "pan"].forEach((id) => {
-        const map = { move: "toolMove", brush: "toolBrush", eraser: "toolEraser", wand: "toolWand", lasso: "toolLasso", pan: "toolPan" };
+      ["move", "brush", "eraser", "blur", "sharpen", "fade", "wand", "lasso", "pan"].forEach((id) => {
+        const map = { move: "toolMove", brush: "toolBrush", eraser: "toolEraser", blur: "toolBlur", sharpen: "toolSharpen", fade: "toolFade", wand: "toolWand", lasso: "toolLasso", pan: "toolPan" };
         document.getElementById(map[id]).classList.toggle("active", id === t);
       });
-      viewCanvas.classList.toggle("painting", t === "brush" || t === "eraser");
+      viewCanvas.classList.toggle("painting", ["brush", "eraser", "blur", "sharpen", "fade"].includes(t));
       renderView();
     }
 
@@ -831,7 +954,7 @@
         const localPt = docToLayerLocal(layer, docPt);
         magicEraseAt(layer, localPt);
         renderView();
-      } else if (state.tool === "brush" || state.tool === "eraser") {
+      } else if (["brush", "eraser", "blur", "sharpen", "fade"].includes(state.tool)) {
         snapshotState();
         state.pointerMode = "draw";
         const localPt = docToLayerLocal(layer, docPt);
@@ -945,6 +1068,9 @@
     document.getElementById("toolMove").onclick = () => setTool("move");
     document.getElementById("toolBrush").onclick = () => setTool("brush");
     document.getElementById("toolEraser").onclick = () => setTool("eraser");
+    document.getElementById("toolBlur").onclick = () => setTool("blur");
+    document.getElementById("toolSharpen").onclick = () => setTool("sharpen");
+    document.getElementById("toolFade").onclick = () => setTool("fade");
     document.getElementById("toolWand").onclick = () => setTool("wand");
     document.getElementById("toolLasso").onclick = () => setTool("lasso");
     document.getElementById("toolPan").onclick = () => setTool("pan");
@@ -997,6 +1123,7 @@
     };
 
     document.getElementById("colorPicker").oninput = (e) => (state.color = e.target.value);
+    document.getElementById("brushType").onchange = (e) => (state.brushType = e.target.value);
     document.getElementById("brushSize").oninput = (e) => {
       state.brushSize = Number(e.target.value);
       document.getElementById("brushSizeVal").textContent = String(state.brushSize);
