@@ -319,6 +319,9 @@
       eyeSprites: {},
       headSprite: null,
       hairSprite: null,
+      hairMotion: { x: 0, y: 0, rotation: 0 },
+      previousHairAnchor: null,
+      lastHairMotionTime: 0,
       art: {
         head: { scale: 1, x: 0, y: 0 },
         eyes: { scale: 1, x: 0, y: 0 }
@@ -483,7 +486,37 @@
       const centerX = nosePoint.x * overlay.width + state.art.head.x * overlay.width / 100;
       const headTop = nosePoint.y * overlay.height - headHeight * 0.51 +
         state.art.head.y * overlay.height / 100;
-      ctx.drawImage(image, centerX - width / 2, headTop - headHeight * 0.035, width, height);
+      const pivotY = headHeight * 0.15;
+      ctx.save();
+      ctx.translate(centerX + state.hairMotion.x, headTop + pivotY + state.hairMotion.y);
+      ctx.rotate(state.hairMotion.rotation);
+      ctx.drawImage(image, -width / 2, -pivotY - headHeight * 0.035, width, height);
+      ctx.restore();
+    }
+
+    function updateHairMotion(nosePoint, now = performance.now()) {
+      if (!nosePoint) return;
+      if (!state.previousHairAnchor || !state.lastHairMotionTime) {
+        state.previousHairAnchor = { ...nosePoint };
+        state.lastHairMotionTime = now;
+        return;
+      }
+
+      const elapsed = Math.max(1, Math.min(100, now - state.lastHairMotionTime));
+      const velocityX = (nosePoint.x - state.previousHairAnchor.x) * overlay.width * 1000 / elapsed;
+      const velocityY = (nosePoint.y - state.previousHairAnchor.y) * overlay.height * 1000 / elapsed;
+      state.previousHairAnchor = { ...nosePoint };
+      state.lastHairMotionTime = now;
+
+      const movingX = Math.abs(velocityX) < 35 ? 0 : velocityX;
+      const movingY = Math.abs(velocityY) < 35 ? 0 : velocityY;
+      const targetX = Math.max(-7, Math.min(7, -movingX * 0.025));
+      const targetY = Math.max(-6, Math.min(6, -movingY * 0.018));
+      const targetRotation = Math.max(-0.075, Math.min(0.075, -movingX * 0.00045));
+      const follow = 1 - Math.exp(-elapsed / 130);
+      state.hairMotion.x += (targetX - state.hairMotion.x) * follow;
+      state.hairMotion.y += (targetY - state.hairMotion.y) * follow;
+      state.hairMotion.rotation += (targetRotation - state.hairMotion.rotation) * follow;
     }
 
     function drawHeadArtwork(landmarks, nosePoint) {
@@ -607,6 +640,9 @@
         state.horizontalDirection = "forward";
         state.filteredEyes = { left: null, right: null };
         state.filteredNose = null;
+        state.hairMotion = { x: 0, y: 0, rotation: 0 };
+        state.previousHairAnchor = null;
+        state.lastHairMotionTime = 0;
         calibrateBtn.disabled = true;
         document.getElementById("gazeDirection").textContent = "Face not found";
         document.getElementById("gazeDetail").textContent = "Move into view and face the camera";
@@ -623,6 +659,7 @@
       state.latest = { x: (left.x + right.x) / 2, y: (left.y + right.y) / 2 };
       const { x, y } = updateGaze(state.latest.x, state.latest.y, measureHeadTurn(landmarks));
       const nosePoint = landmarks[1] ? smoothLandmark("nose", landmarks[1]) : null;
+      updateHairMotion(nosePoint);
       drawBackHair(landmarks, nosePoint);
       drawHeadArtwork(landmarks, nosePoint);
       drawEyeArtwork(y, landmarks);
@@ -700,6 +737,9 @@
         state.horizontalDirection = "forward";
         state.filteredEyes = { left: null, right: null };
         state.filteredNose = null;
+        state.hairMotion = { x: 0, y: 0, rotation: 0 };
+        state.previousHairAnchor = null;
+        state.lastHairMotionTime = 0;
         placeholder.hidden = true;
         stopBtn.disabled = false;
         setStatus("Camera on · tracking eyes locally", "live");
