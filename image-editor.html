@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>High-Res PNG Image Editor (Pixlr-Style)</title>
+  <title>VTuber Layer Studio</title>
   <style>
     :root {
       --bg: #11131a;
@@ -249,13 +249,82 @@
       color: var(--muted);
       line-height: 1.4;
     }
+
+    .timeline {
+      flex: none;
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      padding: 9px 14px 11px;
+    }
+
+    .timeline-controls {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .timeline-controls label {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .timeline-controls input[type="number"] {
+      width: 66px;
+    }
+
+    .timeline-scrub {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 7px;
+    }
+
+    #timeScrubber {
+      width: 100%;
+      flex: 1;
+    }
+
+    .time-readout {
+      min-width: 90px;
+      color: var(--muted);
+      font-size: 12px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .keyframe-track {
+      position: relative;
+      height: 8px;
+      margin: 0 100px 0 0;
+      pointer-events: none;
+    }
+
+    .keyframe-marker {
+      position: absolute;
+      top: 0;
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+      background: #fbbf24;
+      transform: translateX(-50%) rotate(45deg);
+    }
+
+    @media (max-width: 850px) {
+      body { height: auto; min-height: 100vh; overflow: auto; }
+      .main-grid { grid-template-columns: 1fr; }
+      .panel { border-right: 0; border-bottom: 1px solid var(--border); }
+      .panel.right { border-left: 0; }
+      .viewport { min-height: 55vh; }
+      .timeline { position: sticky; bottom: 0; z-index: 2; }
+    }
   </style>
 </head>
 <body>
   <header>
     <div class="brand">
-      <span>High-Res PNG Studio</span>
-      <span class="pill">Lossless PNG • Any Image Size</span>
+      <span>VTuber Layer Studio</span>
+      <span class="pill">Layered art • 2.5D animation</span>
     </div>
 
     <div class="toolbar-group">
@@ -263,8 +332,11 @@
       <button id="newCanvasBtn">New Canvas</button>
       <button id="undoBtn" disabled>Undo</button>
       <button id="redoBtn" disabled>Redo</button>
-      <button id="exportPngBtn" class="primary">Download PNG</button>
+      <button id="exportPngBtn" class="primary">Export Current Frame PNG</button>
+      <button id="saveProjectBtn">Save Project</button>
+      <button id="loadProjectBtn">Load Project</button>
       <input type="file" id="imgInput" accept="image/*" multiple style="display:none" />
+      <input type="file" id="projectInput" accept=".json,application/json" style="display:none" />
     </div>
   </header>
 
@@ -338,6 +410,11 @@
           <input type="range" id="layerRotate" min="-180" max="180" value="0" />
           <span id="layerRotateVal">0°</span>
         </div>
+        <div class="row">
+          <label for="layerOpacity">Opacity</label>
+          <input type="range" id="layerOpacity" min="0" max="100" value="100" />
+          <span id="layerOpacityVal">100%</span>
+        </div>
         <div class="row" style="gap:6px">
           <button id="flipHBtn" style="flex:1">Flip H</button>
           <button id="flipVBtn" style="flex:1">Flip V</button>
@@ -388,6 +465,24 @@
     </aside>
   </div>
 
+  <section class="timeline" aria-label="Animation timeline">
+    <div class="timeline-controls">
+      <button id="playBtn" class="primary">▶ Play</button>
+      <button id="addKeyframeBtn">◆ Add Keyframe</button>
+      <button id="deleteKeyframeBtn" disabled>Remove Keyframe</button>
+      <label for="durationInput">Duration (s)</label>
+      <input type="number" id="durationInput" min="0.5" max="60" step="0.5" value="4" />
+      <label><input type="checkbox" id="loopToggle" checked /> Loop</label>
+      <label><input type="checkbox" id="autoKeyToggle" checked /> Auto-key transforms</label>
+    </div>
+    <div class="timeline-scrub">
+      <input type="range" id="timeScrubber" min="0" max="400" step="1" value="0" aria-label="Animation time" />
+      <span class="time-readout" id="timeReadout">0.00 / 4.00 s</span>
+    </div>
+    <div class="keyframe-track" id="keyframeTrack" aria-hidden="true"></div>
+    <div class="note">Select a layer, move or transform it, then add keyframes at different times. Playback smoothly interpolates position, scale, rotation, and opacity between keyframes.</div>
+  </section>
+
   <script>
     const viewCanvas = document.getElementById("viewCanvas");
     const vctx = viewCanvas.getContext("2d");
@@ -410,6 +505,13 @@
       panX: 0,
       panY: 0,
       spaceHeld: false,
+      currentTime: 0,
+      duration: 4,
+      isPlaying: false,
+      loop: true,
+      autoKey: true,
+      lastPlaybackTime: 0,
+      animationFrame: 0,
       pointerMode: null, // "pan" | "move" | "draw" | "lasso"
       lastScreen: null,
       lastDoc: null,
@@ -445,6 +547,8 @@
         rotation: 0,
         flipX: 1,
         flipY: 1,
+        opacity: 1,
+        keyframes: [],
         canvas: c
       };
     }
@@ -469,6 +573,8 @@
             rotation: l.rotation,
             flipX: l.flipX,
             flipY: l.flipY,
+            opacity: l.opacity,
+            keyframes: l.keyframes.map((keyframe) => ({ ...keyframe })),
             canvas: copy
           };
         })
@@ -488,7 +594,7 @@
         copy.width = l.canvas.width;
         copy.height = l.canvas.height;
         copy.getContext("2d").drawImage(l.canvas, 0, 0);
-        return { ...l, canvas: copy };
+        return { ...l, keyframes: l.keyframes.map((keyframe) => ({ ...keyframe })), canvas: copy };
       });
       document.getElementById("canvasW").value = state.canvasWidth;
       document.getElementById("canvasH").value = state.canvasHeight;
@@ -504,6 +610,64 @@
 
     function getActiveLayer() {
       return state.layers[state.activeIndex] || null;
+    }
+
+    function getLayerPose(layer, time = state.currentTime) {
+      const base = {
+        x: layer.x,
+        y: layer.y,
+        scale: layer.scale,
+        rotation: layer.rotation,
+        opacity: layer.opacity
+      };
+      const frames = layer.keyframes || [];
+      if (!frames.length) return base;
+      if (time <= frames[0].time) return { ...base, ...frames[0] };
+      const last = frames[frames.length - 1];
+      if (time >= last.time) return { ...base, ...last };
+
+      const nextIndex = frames.findIndex((frame) => frame.time >= time);
+      const from = frames[nextIndex - 1];
+      const to = frames[nextIndex];
+      const amount = (time - from.time) / (to.time - from.time);
+      const rotationDelta = ((to.rotation - from.rotation + 540) % 360) - 180;
+      return {
+        x: from.x + (to.x - from.x) * amount,
+        y: from.y + (to.y - from.y) * amount,
+        scale: from.scale + (to.scale - from.scale) * amount,
+        rotation: from.rotation + rotationDelta * amount,
+        opacity: from.opacity + (to.opacity - from.opacity) * amount
+      };
+    }
+
+    function captureLayerPose(layer, time = state.currentTime) {
+      return { time, ...getLayerPose(layer, time) };
+    }
+
+    function currentLayerPose(layer, time = state.currentTime) {
+      return {
+        time,
+        x: layer.x,
+        y: layer.y,
+        scale: layer.scale,
+        rotation: layer.rotation,
+        opacity: layer.opacity
+      };
+    }
+
+    function setLayerKeyframe(layer, keyframe) {
+      const frame = { ...keyframe, time: Math.max(0, Math.min(state.duration, keyframe.time)) };
+      const existing = layer.keyframes.findIndex((item) => Math.abs(item.time - frame.time) < 0.01);
+      if (existing >= 0) layer.keyframes[existing] = frame;
+      else layer.keyframes.push(frame);
+      layer.keyframes.sort((a, b) => a.time - b.time);
+      renderTimeline();
+    }
+
+    function updateLayerPose(layer, patch) {
+      Object.assign(layer, { ...getLayerPose(layer), ...patch });
+      if (state.autoKey) setLayerKeyframe(layer, currentLayerPose(layer));
+      renderView();
     }
 
     function fitViewToScreen() {
@@ -538,29 +702,32 @@
     }
 
     function docToLayerLocal(layer, docPt) {
-      const dx = docPt.x - layer.x;
-      const dy = docPt.y - layer.y;
-      const rad = (-layer.rotation * Math.PI) / 180;
+      const pose = getLayerPose(layer);
+      const dx = docPt.x - pose.x;
+      const dy = docPt.y - pose.y;
+      const rad = (-pose.rotation * Math.PI) / 180;
       const cos = Math.cos(rad);
       const sin = Math.sin(rad);
       const rx = dx * cos - dy * sin;
       const ry = dx * sin + dy * cos;
-      const lx = (rx / (layer.scale * layer.flipX)) + layer.canvas.width / 2;
-      const ly = (ry / (layer.scale * layer.flipY)) + layer.canvas.height / 2;
+      const lx = (rx / (pose.scale * layer.flipX)) + layer.canvas.width / 2;
+      const ly = (ry / (pose.scale * layer.flipY)) + layer.canvas.height / 2;
       return { x: lx, y: ly };
     }
 
-    function renderComposite(targetCtx, w, h) {
+    function renderComposite(targetCtx, w, h, time = state.currentTime) {
       targetCtx.clearRect(0, 0, w, h);
       const smooth = state.smoothMode === "high";
       for (const layer of state.layers) {
         if (!layer.visible) continue;
+        const pose = getLayerPose(layer, time);
         targetCtx.save();
         targetCtx.imageSmoothingEnabled = smooth;
         targetCtx.imageSmoothingQuality = smooth ? "high" : "low";
-        targetCtx.translate(layer.x, layer.y);
-        targetCtx.rotate((layer.rotation * Math.PI) / 180);
-        targetCtx.scale(layer.scale * layer.flipX, layer.scale * layer.flipY);
+        targetCtx.globalAlpha = pose.opacity;
+        targetCtx.translate(pose.x, pose.y);
+        targetCtx.rotate((pose.rotation * Math.PI) / 180);
+        targetCtx.scale(pose.scale * layer.flipX, pose.scale * layer.flipY);
         targetCtx.drawImage(layer.canvas, -layer.canvas.width / 2, -layer.canvas.height / 2);
         targetCtx.restore();
       }
@@ -584,12 +751,13 @@
       // Highlight active layer bounds
       const active = getActiveLayer();
       if (active && active.visible) {
+        const pose = getLayerPose(active);
         vctx.save();
-        vctx.translate(active.x, active.y);
-        vctx.rotate((active.rotation * Math.PI) / 180);
-        vctx.scale(active.scale * active.flipX, active.scale * active.flipY);
+        vctx.translate(pose.x, pose.y);
+        vctx.rotate((pose.rotation * Math.PI) / 180);
+        vctx.scale(pose.scale * active.flipX, pose.scale * active.flipY);
         vctx.strokeStyle = "rgba(167, 139, 250, 0.85)";
-        vctx.lineWidth = 2 / Math.max(0.2, state.zoom * active.scale);
+        vctx.lineWidth = 2 / Math.max(0.2, state.zoom * pose.scale);
         vctx.setLineDash([8 / Math.max(0.2, state.zoom), 6 / Math.max(0.2, state.zoom)]);
         vctx.strokeRect(-active.canvas.width / 2, -active.canvas.height / 2, active.canvas.width, active.canvas.height);
         vctx.restore();
@@ -624,7 +792,7 @@
 
       if (state.pointerScreen && ["brush", "eraser", "blur", "sharpen", "fade"].includes(state.tool)) {
         const activeLayer = getActiveLayer();
-        const radius = state.brushSize * Math.abs(activeLayer?.scale || 1) * state.zoom / 2;
+        const radius = state.brushSize * Math.abs(activeLayer ? getLayerPose(activeLayer).scale : 1) * state.zoom / 2;
         vctx.save();
         vctx.beginPath();
         if (state.brushType === "square") {
@@ -643,7 +811,145 @@
 
       document.getElementById("cropSelectionBtn").disabled = !state.lassoPoints || state.lassoPoints.length < 3;
       document.getElementById("clearSelectionBtn").disabled = !state.lassoPoints;
-      statusBar.textContent = `Canvas: ${state.canvasWidth}×${state.canvasHeight} | Zoom: ${Math.round(state.zoom * 100)}% | Layer: ${active ? active.name : "None"}`;
+      statusBar.textContent = `Canvas: ${state.canvasWidth}×${state.canvasHeight} | Zoom: ${Math.round(state.zoom * 100)}% | Layer: ${active ? active.name : "None"} | ${state.isPlaying ? "Previewing" : "Editing"} ${state.currentTime.toFixed(2)}s`;
+    }
+
+    function renderTimeline() {
+      const layer = getActiveLayer();
+      const track = document.getElementById("keyframeTrack");
+      track.replaceChildren();
+      if (layer) {
+        for (const frame of layer.keyframes || []) {
+          const marker = document.createElement("span");
+          marker.className = "keyframe-marker";
+          marker.style.left = `${Math.max(0, Math.min(100, frame.time / state.duration * 100))}%`;
+          track.appendChild(marker);
+        }
+      }
+      const hasFrame = layer?.keyframes?.some((frame) => Math.abs(frame.time - state.currentTime) < 0.01);
+      document.getElementById("deleteKeyframeBtn").disabled = !hasFrame;
+      document.getElementById("timeReadout").textContent = `${state.currentTime.toFixed(2)} / ${state.duration.toFixed(2)} s`;
+      document.getElementById("timeScrubber").value = String(Math.round(state.currentTime * 100));
+    }
+
+    function stopAnimation() {
+      state.isPlaying = false;
+      cancelAnimationFrame(state.animationFrame);
+      document.getElementById("playBtn").textContent = "▶ Play";
+      renderView();
+    }
+
+    function advanceAnimation(timestamp) {
+      if (!state.isPlaying) return;
+      if (!state.lastPlaybackTime) state.lastPlaybackTime = timestamp;
+      state.currentTime += (timestamp - state.lastPlaybackTime) / 1000;
+      state.lastPlaybackTime = timestamp;
+      if (state.currentTime >= state.duration) {
+        if (state.loop) state.currentTime %= state.duration;
+        else {
+          state.currentTime = state.duration;
+          stopAnimation();
+          syncTransformControls();
+          return;
+        }
+      }
+      renderTimeline();
+      syncTransformControls();
+      renderView();
+      state.animationFrame = requestAnimationFrame(advanceAnimation);
+    }
+
+    function startAnimation() {
+      if (state.currentTime >= state.duration) state.currentTime = 0;
+      state.isPlaying = true;
+      state.lastPlaybackTime = 0;
+      document.getElementById("playBtn").textContent = "⏸ Pause";
+      state.animationFrame = requestAnimationFrame(advanceAnimation);
+    }
+
+    async function importProject(file) {
+      const source = await file.text();
+      const project = JSON.parse(source);
+      if (project?.format !== "vtuber-layer-studio" || project.version !== 1) {
+        throw new Error("This is not a supported VTuber Layer Studio project.");
+      }
+      const width = Number(project.canvasWidth);
+      const height = Number(project.canvasHeight);
+      if (!Number.isInteger(width) || !Number.isInteger(height) || width < 64 || height < 64 || width > 8192 || height > 8192) {
+        throw new Error("Project canvas dimensions must be between 64 and 8192 pixels.");
+      }
+      if (!Array.isArray(project.layers) || project.layers.length < 1 || project.layers.length > 100) {
+        throw new Error("Project must contain between 1 and 100 layers.");
+      }
+
+      const layers = await Promise.all(project.layers.map(async (savedLayer) => {
+        if (typeof savedLayer.image !== "string" || !savedLayer.image.startsWith("data:image/png;base64,")) {
+          throw new Error("A project layer contains an unsupported image.");
+        }
+        if (Array.isArray(savedLayer.keyframes) && savedLayer.keyframes.length > 1000) {
+          throw new Error("A layer cannot contain more than 1000 keyframes.");
+        }
+        const image = new Image();
+        image.src = savedLayer.image;
+        await image.decode();
+        if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth > 8192 || image.naturalHeight > 8192) {
+          throw new Error("A project layer image has invalid dimensions.");
+        }
+        const layer = createLayer(String(savedLayer.name || "Layer").slice(0, 100), image.naturalWidth, image.naturalHeight);
+        const numeric = ["x", "y", "scale", "rotation", "opacity"];
+        for (const key of numeric) {
+          if (!Number.isFinite(Number(savedLayer[key]))) throw new Error(`Layer has an invalid ${key} value.`);
+          layer[key] = Number(savedLayer[key]);
+        }
+        if (layer.scale <= 0 || layer.opacity < 0 || layer.opacity > 1) {
+          throw new Error("Layer scale and opacity values are out of range.");
+        }
+        layer.visible = savedLayer.visible !== false;
+        layer.flipX = savedLayer.flipX === -1 ? -1 : 1;
+        layer.flipY = savedLayer.flipY === -1 ? -1 : 1;
+        layer.keyframes = Array.isArray(savedLayer.keyframes) ? savedLayer.keyframes.map((frame) => {
+          const keyframe = {
+            time: Number(frame.time),
+            x: Number(frame.x),
+            y: Number(frame.y),
+            scale: Number(frame.scale),
+            rotation: Number(frame.rotation),
+            opacity: Number(frame.opacity)
+          };
+          if (Object.values(keyframe).some((value) => !Number.isFinite(value))) {
+            throw new Error("A layer contains an invalid keyframe.");
+          }
+          if (keyframe.time < 0 || keyframe.time > 60 || keyframe.scale <= 0 || keyframe.opacity < 0 || keyframe.opacity > 1) {
+            throw new Error("A layer contains an out-of-range keyframe.");
+          }
+          return keyframe;
+        }).sort((a, b) => a.time - b.time) : [];
+        if (layer.keyframes.some((frame, index) => index > 0 && frame.time - layer.keyframes[index - 1].time < 0.01)) {
+          throw new Error("A layer contains keyframes at duplicate times.");
+        }
+        layer.canvas.getContext("2d").drawImage(image, 0, 0);
+        return layer;
+      }));
+
+      stopAnimation();
+      state.canvasWidth = width;
+      state.canvasHeight = height;
+      state.layers = layers;
+      state.activeIndex = layers.length - 1;
+      state.duration = Math.max(0.5, Math.min(60, Number(project.duration) || 4));
+      state.currentTime = 0;
+      state.loop = project.loop !== false;
+      state.undoStack = [];
+      state.redoStack = [];
+      document.getElementById("canvasW").value = width;
+      document.getElementById("canvasH").value = height;
+      document.getElementById("durationInput").value = state.duration;
+      document.getElementById("loopToggle").checked = state.loop;
+      document.getElementById("timeScrubber").max = String(Math.round(state.duration * 100));
+      updateUndoRedoButtons();
+      renderLayersUI();
+      syncTransformControls();
+      fitViewToScreen();
     }
 
     function paintStrokeOnLayer(layer, a, b) {
@@ -862,6 +1168,10 @@
       for (const l of state.layers) {
         l.x += dx;
         l.y += dy;
+        for (const frame of l.keyframes) {
+          frame.x += dx;
+          frame.y += dy;
+        }
       }
       document.getElementById("canvasW").value = newW;
       document.getElementById("canvasH").value = newH;
@@ -901,16 +1211,24 @@
         item.appendChild(nameSpan);
         container.appendChild(item);
       }
+      renderTimeline();
     }
 
     function syncTransformControls() {
       const l = getActiveLayer();
-      if (!l) return;
-      const pct = Math.round(l.scale * 100);
+      if (!l) {
+        renderTimeline();
+        return;
+      }
+      const pose = getLayerPose(l);
+      const pct = Math.round(pose.scale * 100);
       document.getElementById("layerScale").value = Math.min(300, Math.max(5, pct));
       document.getElementById("layerScaleVal").textContent = `${pct}%`;
-      document.getElementById("layerRotate").value = Math.round(l.rotation);
-      document.getElementById("layerRotateVal").textContent = `${Math.round(l.rotation)}°`;
+      document.getElementById("layerRotate").value = Math.max(-180, Math.min(180, Math.round(pose.rotation)));
+      document.getElementById("layerRotateVal").textContent = `${Math.round(pose.rotation)}°`;
+      document.getElementById("layerOpacity").value = Math.round(pose.opacity * 100);
+      document.getElementById("layerOpacityVal").textContent = `${Math.round(pose.opacity * 100)}%`;
+      renderTimeline();
     }
 
     function setTool(t) {
@@ -925,6 +1243,7 @@
 
     // Pointer & Wheel interactions
     viewCanvas.addEventListener("pointerdown", (e) => {
+      if (state.isPlaying) stopAnimation();
       const docPt = screenToDoc(e.clientX, e.clientY);
       const rect = viewCanvas.getBoundingClientRect();
       state.pointerScreen = { x: e.clientX - rect.left, y: e.clientY - rect.top };
@@ -981,10 +1300,12 @@
       } else if (state.pointerMode === "move" && state.lastDoc) {
         const layer = getActiveLayer();
         if (layer) {
-          layer.x += docPt.x - state.lastDoc.x;
-          layer.y += docPt.y - state.lastDoc.y;
+          const pose = getLayerPose(layer);
+          updateLayerPose(layer, {
+            x: pose.x + docPt.x - state.lastDoc.x,
+            y: pose.y + docPt.y - state.lastDoc.y
+          });
           state.lastDoc = docPt;
-          renderView();
         }
       } else if (state.pointerMode === "draw" && state.lastDoc) {
         const layer = getActiveLayer();
@@ -1043,6 +1364,90 @@
     // Buttons & controls
     document.getElementById("placeImgBtn").onclick = () => document.getElementById("imgInput").click();
     document.getElementById("imgInput").onchange = (e) => placeImageFiles(e.target.files);
+    document.getElementById("saveProjectBtn").onclick = () => {
+      const project = {
+        format: "vtuber-layer-studio",
+        version: 1,
+        canvasWidth: state.canvasWidth,
+        canvasHeight: state.canvasHeight,
+        duration: state.duration,
+        loop: state.loop,
+        layers: state.layers.map((layer) => ({
+          name: layer.name,
+          visible: layer.visible,
+          x: layer.x,
+          y: layer.y,
+          scale: layer.scale,
+          rotation: layer.rotation,
+          flipX: layer.flipX,
+          flipY: layer.flipY,
+          opacity: layer.opacity,
+          keyframes: layer.keyframes.map((frame) => ({ ...frame })),
+          image: layer.canvas.toDataURL("image/png")
+        }))
+      };
+      const blob = new Blob([JSON.stringify(project)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "vtuber-layer-project.json";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+    document.getElementById("loadProjectBtn").onclick = () => document.getElementById("projectInput").click();
+    document.getElementById("projectInput").onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        await importProject(file);
+      } catch (error) {
+        alert(`Could not load project: ${error.message}`);
+      } finally {
+        e.target.value = "";
+      }
+    };
+
+    document.getElementById("playBtn").onclick = () => {
+      if (state.isPlaying) stopAnimation();
+      else startAnimation();
+    };
+    document.getElementById("addKeyframeBtn").onclick = () => {
+      const layer = getActiveLayer();
+      if (!layer) return;
+      snapshotState();
+      setLayerKeyframe(layer, captureLayerPose(layer));
+      renderView();
+    };
+    document.getElementById("deleteKeyframeBtn").onclick = () => {
+      const layer = getActiveLayer();
+      if (!layer) return;
+      const index = layer.keyframes.findIndex((frame) => Math.abs(frame.time - state.currentTime) < 0.01);
+      if (index < 0) return;
+      snapshotState();
+      layer.keyframes.splice(index, 1);
+      renderTimeline();
+      renderView();
+    };
+    document.getElementById("timeScrubber").oninput = (e) => {
+      if (state.isPlaying) stopAnimation();
+      state.currentTime = Number(e.target.value) / 100;
+      syncTransformControls();
+      renderView();
+    };
+    document.getElementById("durationInput").onchange = (e) => {
+      state.duration = Math.max(0.5, Math.min(60, Number(e.target.value) || 4));
+      e.target.value = String(state.duration);
+      state.currentTime = Math.min(state.currentTime, state.duration);
+      document.getElementById("timeScrubber").max = String(Math.round(state.duration * 100));
+      renderTimeline();
+      renderView();
+    };
+    document.getElementById("loopToggle").onchange = (e) => {
+      state.loop = e.target.checked;
+    };
+    document.getElementById("autoKeyToggle").onchange = (e) => {
+      state.autoKey = e.target.checked;
+    };
 
     document.getElementById("newCanvasBtn").onclick = () => {
       snapshotState();
@@ -1112,6 +1517,10 @@
         lctx.restore();
         layer.x -= left;
         layer.y -= top;
+        for (const frame of layer.keyframes) {
+          frame.x -= left;
+          frame.y -= top;
+        }
       }
 
       state.canvasWidth = right - left;
@@ -1140,18 +1549,32 @@
     document.getElementById("layerScale").oninput = (e) => {
       const l = getActiveLayer();
       if (!l) return;
-      l.scale = Number(e.target.value) / 100;
+      if (state.isPlaying) stopAnimation();
+      updateLayerPose(l, { scale: Number(e.target.value) / 100 });
       document.getElementById("layerScaleVal").textContent = `${e.target.value}%`;
-      renderView();
     };
 
     document.getElementById("layerRotate").oninput = (e) => {
       const l = getActiveLayer();
       if (!l) return;
-      l.rotation = Number(e.target.value);
+      if (state.isPlaying) stopAnimation();
+      updateLayerPose(l, { rotation: Number(e.target.value) });
       document.getElementById("layerRotateVal").textContent = `${e.target.value}°`;
-      renderView();
     };
+
+    document.getElementById("layerOpacity").oninput = (e) => {
+      const l = getActiveLayer();
+      if (!l) return;
+      if (state.isPlaying) stopAnimation();
+      const opacity = Number(e.target.value) / 100;
+      updateLayerPose(l, { opacity });
+      document.getElementById("layerOpacityVal").textContent = `${e.target.value}%`;
+    };
+    ["layerScale", "layerRotate", "layerOpacity"].forEach((id) => {
+      const input = document.getElementById(id);
+      input.addEventListener("pointerdown", () => snapshotState());
+      input.addEventListener("keydown", () => snapshotState());
+    });
 
     document.getElementById("flipHBtn").onclick = () => {
       const l = getActiveLayer();
@@ -1173,12 +1596,13 @@
       const l = getActiveLayer();
       if (!l) return;
       snapshotState();
-      l.x = state.canvasWidth / 2;
-      l.y = state.canvasHeight / 2;
-      l.rotation = 0;
-      l.scale = Math.min(state.canvasWidth / l.canvas.width, state.canvasHeight / l.canvas.height);
+      updateLayerPose(l, {
+        x: state.canvasWidth / 2,
+        y: state.canvasHeight / 2,
+        rotation: 0,
+        scale: Math.min(state.canvasWidth / l.canvas.width, state.canvasHeight / l.canvas.height)
+      });
       syncTransformControls();
-      renderView();
     };
 
     document.getElementById("addLayerBtn").onclick = () => {
@@ -1219,12 +1643,14 @@
       const mctx = merged.canvas.getContext("2d");
       [lower, upper].forEach((l) => {
         if (!l.visible) return;
+        const pose = getLayerPose(l);
         mctx.save();
         mctx.imageSmoothingEnabled = state.smoothMode === "high";
         mctx.imageSmoothingQuality = "high";
-        mctx.translate(l.x, l.y);
-        mctx.rotate((l.rotation * Math.PI) / 180);
-        mctx.scale(l.scale * l.flipX, l.scale * l.flipY);
+        mctx.globalAlpha = pose.opacity;
+        mctx.translate(pose.x, pose.y);
+        mctx.rotate((pose.rotation * Math.PI) / 180);
+        mctx.scale(pose.scale * l.flipX, pose.scale * l.flipY);
         mctx.drawImage(l.canvas, -l.canvas.width / 2, -l.canvas.height / 2);
         mctx.restore();
       });
