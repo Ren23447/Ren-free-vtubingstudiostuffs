@@ -87,14 +87,7 @@
       aspect-ratio: 4 / 3;
       place-items: center;
       overflow: hidden;
-      background:
-        linear-gradient(45deg, #191c28 25%, transparent 25%),
-        linear-gradient(-45deg, #191c28 25%, transparent 25%),
-        linear-gradient(45deg, transparent 75%, #191c28 75%),
-        linear-gradient(-45deg, transparent 75%, #191c28 75%),
-        #12141e;
-      background-position: 0 0, 0 9px, 9px -9px, -9px 0;
-      background-size: 18px 18px;
+      background: #000;
     }
 
     video, canvas {
@@ -105,11 +98,20 @@
       object-fit: fill;
     }
 
-    video { transform: scaleX(-1); }
-    canvas { pointer-events: none; transform: scaleX(-1); }
+    video {
+      visibility: hidden;
+      transform: scaleX(-1);
+    }
+
+    canvas {
+      z-index: 1;
+      background: #000;
+      pointer-events: none;
+      transform: scaleX(-1);
+    }
 
     .camera-placeholder {
-      z-index: 1;
+      z-index: 2;
       max-width: 290px;
       padding: 18px;
       color: var(--muted);
@@ -179,11 +181,11 @@
     <section class="layout" aria-label="Eye tracking controls and output">
       <div class="card camera-card">
         <div class="camera-stage" id="cameraStage">
-          <video id="camera" autoplay muted playsinline aria-label="Mirrored webcam preview"></video>
-          <canvas id="overlay" aria-hidden="true"></canvas>
+          <video id="camera" autoplay muted playsinline aria-hidden="true"></video>
+          <canvas id="overlay" aria-label="Eye tracking dots on a black screen"></canvas>
           <div class="camera-placeholder" id="placeholder">
             <span class="icon" aria-hidden="true">◎</span>
-            Choose <strong>Start camera</strong> and allow camera access to see the eye-tracking overlay.
+            Choose <strong>Start camera</strong> and allow camera access. The camera image stays hidden; only the tracking dots appear on black.
           </div>
         </div>
         <div class="camera-controls">
@@ -228,7 +230,7 @@
     </section>
 
     <section class="card privacy">
-      <strong>Privacy:</strong> camera frames are analyzed locally in this tab and are not recorded or uploaded. The tracking library and model are downloaded from public CDNs when you start the camera.
+      <strong>Privacy:</strong> the camera image is hidden from the display. Frames are analyzed locally in this tab and are not recorded or uploaded. The tracking library and model are downloaded from public CDNs when you start the camera.
       <p class="fine-print">This is an approximate webcam gaze estimate, not a medical device or precision eye tracker. Good lighting and keeping your face in view improve results. Camera access requires a secure context such as HTTPS or localhost.</p>
     </section>
   </main>
@@ -323,6 +325,8 @@
 
     function onResults(results) {
       ctx.clearRect(0, 0, overlay.width, overlay.height);
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, overlay.width, overlay.height);
       const landmarks = results.multiFaceLandmarks?.[0];
       if (!landmarks) {
         state.latest = null;
