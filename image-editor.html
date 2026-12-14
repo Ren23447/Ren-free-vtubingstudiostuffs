@@ -196,6 +196,8 @@
       touch-action: none;
     }
 
+    #viewCanvas.painting { cursor: none; }
+
     .status-bar {
       position: absolute;
       left: 12px;
@@ -276,11 +278,16 @@
           <button id="toolBrush">Brush</button>
           <button id="toolEraser">Eraser</button>
           <button id="toolWand">Magic Erase</button>
+          <button id="toolLasso">Lasso</button>
           <button id="toolPan">Pan View</button>
           <button id="resetViewBtn">Fit View</button>
         </div>
+        <div class="row" style="margin-top:8px">
+          <button id="cropSelectionBtn" class="primary" style="flex:1" disabled>Crop to Selection</button>
+          <button id="clearSelectionBtn" style="flex:1" disabled>Clear Selection</button>
+        </div>
         <div class="note" style="margin-top:8px">
-          Tip: Drag &amp; drop any huge image onto the canvas. Hold <strong>Space</strong> + drag or use <strong>Pan View</strong> to move around zoomed-in art.
+          Tip: Drag &amp; drop any huge image onto the canvas. Use <strong>Lasso</strong> to draw a selection, then crop to keep it and clear everything outside. Hold <strong>Space</strong> + drag or use <strong>Pan View</strong> to move around zoomed-in art.
         </div>
       </div>
 
@@ -390,9 +397,11 @@
       panX: 0,
       panY: 0,
       spaceHeld: false,
-      pointerMode: null, // "pan" | "move" | "draw"
+      pointerMode: null, // "pan" | "move" | "draw" | "lasso"
       lastScreen: null,
       lastDoc: null,
+      pointerScreen: null,
+      lassoPoints: null,
       undoStack: [],
       redoStack: []
     };
@@ -578,8 +587,45 @@
       vctx.lineWidth = 1.5 / Math.max(0.2, state.zoom);
       vctx.strokeRect(0, 0, state.canvasWidth, state.canvasHeight);
 
+      if (state.lassoPoints?.length) {
+        vctx.save();
+        vctx.beginPath();
+        vctx.moveTo(state.lassoPoints[0].x, state.lassoPoints[0].y);
+        for (const point of state.lassoPoints.slice(1)) vctx.lineTo(point.x, point.y);
+        if (state.pointerMode !== "lasso" && state.lassoPoints.length >= 3) {
+          vctx.closePath();
+          vctx.fillStyle = "rgba(124, 58, 237, 0.18)";
+          vctx.fill();
+        }
+        vctx.lineWidth = 2 / Math.max(0.2, state.zoom);
+        vctx.setLineDash([8 / Math.max(0.2, state.zoom), 5 / Math.max(0.2, state.zoom)]);
+        vctx.strokeStyle = "rgba(17, 19, 26, 0.95)";
+        vctx.stroke();
+        vctx.lineDashOffset = 6 / Math.max(0.2, state.zoom);
+        vctx.strokeStyle = "#e9d5ff";
+        vctx.stroke();
+        vctx.restore();
+      }
+
       vctx.restore();
 
+      if (state.pointerScreen && (state.tool === "brush" || state.tool === "eraser")) {
+        const activeLayer = getActiveLayer();
+        const radius = state.brushSize * Math.abs(activeLayer?.scale || 1) * state.zoom / 2;
+        vctx.save();
+        vctx.beginPath();
+        vctx.arc(state.pointerScreen.x, state.pointerScreen.y, Math.max(1, radius), 0, Math.PI * 2);
+        vctx.lineWidth = 3;
+        vctx.strokeStyle = "rgba(17, 19, 26, 0.95)";
+        vctx.stroke();
+        vctx.lineWidth = 1;
+        vctx.strokeStyle = "#ffffff";
+        vctx.stroke();
+        vctx.restore();
+      }
+
+      document.getElementById("cropSelectionBtn").disabled = !state.lassoPoints || state.lassoPoints.length < 3;
+      document.getElementById("clearSelectionBtn").disabled = !state.lassoPoints;
       statusBar.textContent = `Canvas: ${state.canvasWidth}×${state.canvasHeight} | Zoom: ${Math.round(state.zoom * 100)}% | Layer: ${active ? active.name : "None"}`;
     }
 
@@ -746,20 +792,31 @@
 
     function setTool(t) {
       state.tool = t;
-      ["move", "brush", "eraser", "wand", "pan"].forEach((id) => {
-        const map = { move: "toolMove", brush: "toolBrush", eraser: "toolEraser", wand: "toolWand", pan: "toolPan" };
+      ["move", "brush", "eraser", "wand", "lasso", "pan"].forEach((id) => {
+        const map = { move: "toolMove", brush: "toolBrush", eraser: "toolEraser", wand: "toolWand", lasso: "toolLasso", pan: "toolPan" };
         document.getElementById(map[id]).classList.toggle("active", id === t);
       });
+      viewCanvas.classList.toggle("painting", t === "brush" || t === "eraser");
+      renderView();
     }
 
     // Pointer & Wheel interactions
     viewCanvas.addEventListener("pointerdown", (e) => {
       const docPt = screenToDoc(e.clientX, e.clientY);
+      const rect = viewCanvas.getBoundingClientRect();
+      state.pointerScreen = { x: e.clientX - rect.left, y: e.clientY - rect.top };
       state.lastScreen = { x: e.clientX, y: e.clientY };
       state.lastDoc = docPt;
 
       if (state.tool === "pan" || state.spaceHeld || e.button === 1) {
         state.pointerMode = "pan";
+        return;
+      }
+
+      if (state.tool === "lasso") {
+        state.lassoPoints = [docPt];
+        state.pointerMode = "lasso";
+        renderView();
         return;
       }
 
@@ -784,10 +841,16 @@
     });
 
     window.addEventListener("pointermove", (e) => {
-      if (!state.pointerMode) return;
+      const rect = viewCanvas.getBoundingClientRect();
+      const insideCanvas = e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
+      state.pointerScreen = insideCanvas ? { x: e.clientX - rect.left, y: e.clientY - rect.top } : null;
       const docPt = screenToDoc(e.clientX, e.clientY);
 
-      if (state.pointerMode === "pan" && state.lastScreen) {
+      if (state.pointerMode === "lasso") {
+        state.lassoPoints.push(docPt);
+        state.lastDoc = docPt;
+        renderView();
+      } else if (state.pointerMode === "pan" && state.lastScreen) {
         state.panX += e.clientX - state.lastScreen.x;
         state.panY += e.clientY - state.lastScreen.y;
         state.lastScreen = { x: e.clientX, y: e.clientY };
@@ -809,13 +872,24 @@
           state.lastDoc = docPt;
           renderView();
         }
+      } else if (!state.pointerMode) {
+        renderView();
       }
     });
 
     window.addEventListener("pointerup", () => {
+      if (state.pointerMode === "lasso" && state.lassoPoints?.length < 3) state.lassoPoints = null;
       state.pointerMode = null;
       state.lastScreen = null;
       state.lastDoc = null;
+      renderView();
+    });
+
+    viewCanvas.addEventListener("pointerleave", () => {
+      if (!state.pointerMode) {
+        state.pointerScreen = null;
+        renderView();
+      }
     });
 
     viewCanvas.addEventListener("wheel", (e) => {
@@ -872,8 +946,55 @@
     document.getElementById("toolBrush").onclick = () => setTool("brush");
     document.getElementById("toolEraser").onclick = () => setTool("eraser");
     document.getElementById("toolWand").onclick = () => setTool("wand");
+    document.getElementById("toolLasso").onclick = () => setTool("lasso");
     document.getElementById("toolPan").onclick = () => setTool("pan");
     document.getElementById("resetViewBtn").onclick = fitViewToScreen;
+    document.getElementById("clearSelectionBtn").onclick = () => {
+      state.lassoPoints = null;
+      renderView();
+    };
+    document.getElementById("cropSelectionBtn").onclick = () => {
+      if (!state.lassoPoints || state.lassoPoints.length < 3) return;
+
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const point of state.lassoPoints) {
+        minX = Math.min(minX, point.x);
+        minY = Math.min(minY, point.y);
+        maxX = Math.max(maxX, point.x);
+        maxY = Math.max(maxY, point.y);
+      }
+      const left = Math.max(0, Math.floor(minX));
+      const top = Math.max(0, Math.floor(minY));
+      const right = Math.min(state.canvasWidth, Math.ceil(maxX));
+      const bottom = Math.min(state.canvasHeight, Math.ceil(maxY));
+      if (right <= left || bottom <= top) return;
+
+      snapshotState();
+      for (const layer of state.layers) {
+        const lctx = layer.canvas.getContext("2d");
+        lctx.save();
+        lctx.globalCompositeOperation = "destination-in";
+        lctx.beginPath();
+        const first = docToLayerLocal(layer, state.lassoPoints[0]);
+        lctx.moveTo(first.x, first.y);
+        for (const point of state.lassoPoints.slice(1)) {
+          const localPoint = docToLayerLocal(layer, point);
+          lctx.lineTo(localPoint.x, localPoint.y);
+        }
+        lctx.closePath();
+        lctx.fill();
+        lctx.restore();
+        layer.x -= left;
+        layer.y -= top;
+      }
+
+      state.canvasWidth = right - left;
+      state.canvasHeight = bottom - top;
+      document.getElementById("canvasW").value = state.canvasWidth;
+      document.getElementById("canvasH").value = state.canvasHeight;
+      state.lassoPoints = null;
+      fitViewToScreen();
+    };
 
     document.getElementById("colorPicker").oninput = (e) => (state.color = e.target.value);
     document.getElementById("brushSize").oninput = (e) => {
