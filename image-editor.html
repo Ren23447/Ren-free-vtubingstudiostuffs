@@ -184,6 +184,17 @@
       justify-content: center;
     }
 
+    #brushCursor {
+      position: absolute;
+      z-index: 2;
+      display: none;
+      border: 1.5px solid #fff;
+      border-radius: 50%;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.8);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+
     .viewport.dragover {
       outline: 3px dashed #a78bfa;
       outline-offset: -10px;
@@ -247,6 +258,13 @@
       color: var(--muted);
       line-height: 1.4;
     }
+
+    .crop-controls {
+      display: flex;
+      gap: 6px;
+    }
+
+    .crop-controls button { flex: 1; }
   </style>
 </head>
 <body>
@@ -277,10 +295,22 @@
           <button id="toolEraser">Eraser</button>
           <button id="toolWand">Magic Erase</button>
           <button id="toolPan">Pan View</button>
+          <button id="toolCrop">Crop</button>
           <button id="resetViewBtn">Fit View</button>
         </div>
         <div class="note" style="margin-top:8px">
           Tip: Drag &amp; drop any huge image onto the canvas. Hold <strong>Space</strong> + drag or use <strong>Pan View</strong> to move around zoomed-in art.
+        </div>
+      </div>
+
+      <div class="box">
+        <h3>Crop Selection</h3>
+        <div class="crop-controls">
+          <button id="applyCropBtn" class="primary" disabled>Apply Crop</button>
+          <button id="cancelCropBtn" disabled>Cancel</button>
+        </div>
+        <div class="note" style="margin-top:8px">
+          Choose Crop, drag over the canvas, then apply to keep and export only that area.
         </div>
       </div>
 
@@ -330,6 +360,7 @@
     <!-- Center: Zoomable High-Res Viewport -->
     <main class="viewport" id="viewport">
       <canvas id="viewCanvas"></canvas>
+      <div id="brushCursor" aria-hidden="true"></div>
       <div class="status-bar" id="statusBar">Canvas: 2048×2048 | Zoom: 100%</div>
     </main>
 
@@ -374,6 +405,7 @@
     const vctx = viewCanvas.getContext("2d");
     const viewport = document.getElementById("viewport");
     const statusBar = document.getElementById("statusBar");
+    const brushCursor = document.getElementById("brushCursor");
 
     const state = {
       canvasWidth: 2048,
@@ -393,6 +425,9 @@
       pointerMode: null, // "pan" | "move" | "draw"
       lastScreen: null,
       lastDoc: null,
+      cursorScreen: null,
+      cropStart: null,
+      cropSelection: null,
       undoStack: [],
       redoStack: []
     };
@@ -470,6 +505,7 @@
       });
       document.getElementById("canvasW").value = state.canvasWidth;
       document.getElementById("canvasH").value = state.canvasHeight;
+      updateBrushSizeLimit();
       renderLayersUI();
       syncTransformControls();
       renderView();
@@ -559,6 +595,20 @@
 
       renderComposite(vctx, state.canvasWidth, state.canvasHeight);
 
+      if (state.cropSelection) {
+        const { x, y, width, height } = state.cropSelection;
+        vctx.fillStyle = "rgba(0, 0, 0, 0.58)";
+        vctx.fillRect(0, 0, state.canvasWidth, y);
+        vctx.fillRect(0, y + height, state.canvasWidth, state.canvasHeight - y - height);
+        vctx.fillRect(0, y, x, height);
+        vctx.fillRect(x + width, y, state.canvasWidth - x - width, height);
+        vctx.strokeStyle = "#ffffff";
+        vctx.lineWidth = 2 / Math.max(0.2, state.zoom);
+        vctx.setLineDash([8 / Math.max(0.2, state.zoom), 5 / Math.max(0.2, state.zoom)]);
+        vctx.strokeRect(x, y, width, height);
+        vctx.setLineDash([]);
+      }
+
       // Highlight active layer bounds
       const active = getActiveLayer();
       if (active && active.visible) {
@@ -580,7 +630,102 @@
 
       vctx.restore();
 
+      renderBrushCursor();
       statusBar.textContent = `Canvas: ${state.canvasWidth}×${state.canvasHeight} | Zoom: ${Math.round(state.zoom * 100)}% | Layer: ${active ? active.name : "None"}`;
+    }
+
+    function renderBrushCursor() {
+      const active = getActiveLayer();
+      const visible = state.cursorScreen && (state.tool === "brush" || state.tool === "eraser");
+      if (!visible) {
+        brushCursor.style.display = "none";
+        return;
+      }
+
+      const layerScale = active ? Math.abs(active.scale) : 1;
+      const size = Math.max(3, state.brushSize * layerScale * state.zoom);
+      brushCursor.style.display = "block";
+      brushCursor.style.left = `${state.cursorScreen.x}px`;
+      brushCursor.style.top = `${state.cursorScreen.y}px`;
+      brushCursor.style.width = `${size}px`;
+      brushCursor.style.height = `${size}px`;
+      brushCursor.style.borderColor = state.tool === "eraser" ? "#ffffff" : state.color;
+    }
+
+    function updateCropButtons() {
+      const selection = state.cropSelection;
+      const hasArea = selection && selection.width >= 1 && selection.height >= 1;
+      document.getElementById("applyCropBtn").disabled = !hasArea;
+      document.getElementById("cancelCropBtn").disabled = !selection;
+    }
+
+    function clampToCanvas(point) {
+      return {
+        x: Math.max(0, Math.min(state.canvasWidth, point.x)),
+        y: Math.max(0, Math.min(state.canvasHeight, point.y))
+      };
+    }
+
+    function makeCropSelection(a, b) {
+      const left = Math.min(a.x, b.x);
+      const top = Math.min(a.y, b.y);
+      const right = Math.max(a.x, b.x);
+      const bottom = Math.max(a.y, b.y);
+      return { x: left, y: top, width: right - left, height: bottom - top };
+    }
+
+    function applyCrop() {
+      const selection = state.cropSelection;
+      if (!selection || selection.width < 1 || selection.height < 1) return;
+
+      const x = Math.floor(selection.x);
+      const y = Math.floor(selection.y);
+      const right = Math.ceil(selection.x + selection.width);
+      const bottom = Math.ceil(selection.y + selection.height);
+      const width = Math.max(1, Math.min(state.canvasWidth, right) - x);
+      const height = Math.max(1, Math.min(state.canvasHeight, bottom) - y);
+      if (width < 1 || height < 1) return;
+
+      snapshotState();
+      for (const layer of state.layers) {
+        const croppedLayer = document.createElement("canvas");
+        croppedLayer.width = width;
+        croppedLayer.height = height;
+        const ctx = croppedLayer.getContext("2d");
+        ctx.imageSmoothingEnabled = state.smoothMode === "high";
+        ctx.imageSmoothingQuality = "high";
+        ctx.translate(layer.x - x, layer.y - y);
+        ctx.rotate((layer.rotation * Math.PI) / 180);
+        ctx.scale(layer.scale * layer.flipX, layer.scale * layer.flipY);
+        ctx.drawImage(layer.canvas, -layer.canvas.width / 2, -layer.canvas.height / 2);
+        layer.canvas = croppedLayer;
+        layer.x = width / 2;
+        layer.y = height / 2;
+        layer.scale = 1;
+        layer.rotation = 0;
+        layer.flipX = 1;
+        layer.flipY = 1;
+      }
+      state.canvasWidth = width;
+      state.canvasHeight = height;
+      state.cropSelection = null;
+      document.getElementById("canvasW").value = width;
+      document.getElementById("canvasH").value = height;
+      updateBrushSizeLimit();
+      updateCropButtons();
+      fitViewToScreen();
+    }
+
+    function updateBrushSizeLimit() {
+      const brushSize = document.getElementById("brushSize");
+      const maxSize = Math.max(1, Math.min(8192, Math.max(state.canvasWidth, state.canvasHeight)));
+      brushSize.max = String(maxSize);
+      if (state.brushSize > maxSize) {
+        state.brushSize = maxSize;
+        brushSize.value = String(maxSize);
+        document.getElementById("brushSizeVal").textContent = String(maxSize);
+      }
+      renderView();
     }
 
     function paintStrokeOnLayer(layer, a, b) {
@@ -688,6 +833,8 @@
       if (recordUndo) snapshotState();
       const dx = (newW - state.canvasWidth) / 2;
       const dy = (newH - state.canvasHeight) / 2;
+      state.cropSelection = null;
+      updateCropButtons();
       state.canvasWidth = newW;
       state.canvasHeight = newH;
       for (const l of state.layers) {
@@ -696,6 +843,7 @@
       }
       document.getElementById("canvasW").value = newW;
       document.getElementById("canvasH").value = newH;
+      updateBrushSizeLimit();
       renderView();
     }
 
@@ -746,10 +894,11 @@
 
     function setTool(t) {
       state.tool = t;
-      ["move", "brush", "eraser", "wand", "pan"].forEach((id) => {
-        const map = { move: "toolMove", brush: "toolBrush", eraser: "toolEraser", wand: "toolWand", pan: "toolPan" };
+      ["move", "brush", "eraser", "wand", "pan", "crop"].forEach((id) => {
+        const map = { move: "toolMove", brush: "toolBrush", eraser: "toolEraser", wand: "toolWand", pan: "toolPan", crop: "toolCrop" };
         document.getElementById(map[id]).classList.toggle("active", id === t);
       });
+      renderBrushCursor();
     }
 
     // Pointer & Wheel interactions
@@ -757,9 +906,21 @@
       const docPt = screenToDoc(e.clientX, e.clientY);
       state.lastScreen = { x: e.clientX, y: e.clientY };
       state.lastDoc = docPt;
+      const rect = viewCanvas.getBoundingClientRect();
+      state.cursorScreen = { x: e.clientX - rect.left, y: e.clientY - rect.top };
 
       if (state.tool === "pan" || state.spaceHeld || e.button === 1) {
         state.pointerMode = "pan";
+        return;
+      }
+
+      if (state.tool === "crop") {
+        const start = clampToCanvas(docPt);
+        state.cropStart = start;
+        state.cropSelection = { x: start.x, y: start.y, width: 0, height: 0 };
+        state.pointerMode = "crop";
+        updateCropButtons();
+        renderView();
         return;
       }
 
@@ -782,10 +943,26 @@
         renderView();
       }
     });
+    viewCanvas.addEventListener("pointerleave", () => {
+      if (state.pointerMode) return;
+      state.cursorScreen = null;
+      renderBrushCursor();
+    });
+
+    viewCanvas.addEventListener("pointermove", (e) => {
+      const rect = viewCanvas.getBoundingClientRect();
+      state.cursorScreen = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      if (!state.pointerMode) {
+        renderBrushCursor();
+        return;
+      }
+    });
 
     window.addEventListener("pointermove", (e) => {
       if (!state.pointerMode) return;
       const docPt = screenToDoc(e.clientX, e.clientY);
+      const rect = viewCanvas.getBoundingClientRect();
+      state.cursorScreen = { x: e.clientX - rect.left, y: e.clientY - rect.top };
 
       if (state.pointerMode === "pan" && state.lastScreen) {
         state.panX += e.clientX - state.lastScreen.x;
@@ -809,6 +986,10 @@
           state.lastDoc = docPt;
           renderView();
         }
+      } else if (state.pointerMode === "crop" && state.cropStart) {
+        state.cropSelection = makeCropSelection(state.cropStart, clampToCanvas(docPt));
+        updateCropButtons();
+        renderView();
       }
     });
 
@@ -816,6 +997,7 @@
       state.pointerMode = null;
       state.lastScreen = null;
       state.lastDoc = null;
+      state.cropStart = null;
     });
 
     viewCanvas.addEventListener("wheel", (e) => {
@@ -849,6 +1031,8 @@
 
     document.getElementById("newCanvasBtn").onclick = () => {
       snapshotState();
+      state.cropSelection = null;
+      updateCropButtons();
       state.layers = [createLayer("Layer 1", state.canvasWidth, state.canvasHeight)];
       state.activeIndex = 0;
       renderLayersUI();
@@ -873,12 +1057,23 @@
     document.getElementById("toolEraser").onclick = () => setTool("eraser");
     document.getElementById("toolWand").onclick = () => setTool("wand");
     document.getElementById("toolPan").onclick = () => setTool("pan");
+    document.getElementById("toolCrop").onclick = () => setTool("crop");
     document.getElementById("resetViewBtn").onclick = fitViewToScreen;
+    document.getElementById("applyCropBtn").onclick = applyCrop;
+    document.getElementById("cancelCropBtn").onclick = () => {
+      state.cropSelection = null;
+      updateCropButtons();
+      renderView();
+    };
 
-    document.getElementById("colorPicker").oninput = (e) => (state.color = e.target.value);
+    document.getElementById("colorPicker").oninput = (e) => {
+      state.color = e.target.value;
+      renderBrushCursor();
+    };
     document.getElementById("brushSize").oninput = (e) => {
       state.brushSize = Number(e.target.value);
       document.getElementById("brushSizeVal").textContent = String(state.brushSize);
+      renderBrushCursor();
     };
     document.getElementById("brushOpacity").oninput = (e) => {
       state.brushOpacity = Number(e.target.value) / 100;
@@ -1073,6 +1268,7 @@
     state.layers = [createLayer("Layer 1", state.canvasWidth, state.canvasHeight)];
     renderLayersUI();
     syncTransformControls();
+    updateBrushSizeLimit();
     resizeViewCanvas();
     fitViewToScreen();
   </script>
