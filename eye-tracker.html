@@ -255,6 +255,13 @@
       latest: null,
       baseline: { x: 0, y: 0 },
       filtered: { x: 0, y: 0 },
+      gazeSamples: [],
+      lastGazeTime: 0,
+      directionCandidate: null,
+      directionCandidateSince: 0,
+      directionCandidateFrames: 0,
+      filteredEyes: { left: null, right: null },
+      filteredNose: null,
       horizontalDirection: "forward",
       eyeSprites: {}
     };
@@ -298,8 +305,57 @@
       };
     }
 
+    function median(values) {
+      const sorted = [...values].sort((a, b) => a - b);
+      return sorted[Math.floor(sorted.length / 2)];
+    }
+
+    function updateGaze(rawX, rawY, now = performance.now()) {
+      state.gazeSamples.push({ x: rawX, y: rawY });
+      if (state.gazeSamples.length > 5) state.gazeSamples.shift();
+      const stable = {
+        x: median(state.gazeSamples.map((sample) => sample.x)),
+        y: median(state.gazeSamples.map((sample) => sample.y))
+      };
+      const elapsed = state.lastGazeTime ? Math.max(0, now - state.lastGazeTime) : 1000;
+      state.lastGazeTime = now;
+      const smoothing = 1 - Math.exp(-elapsed / 85);
+      state.filtered.x += (stable.x - state.filtered.x) * smoothing;
+      state.filtered.y += (stable.y - state.filtered.y) * smoothing;
+
+      const x = state.filtered.x - state.baseline.x;
+      let candidate = state.horizontalDirection;
+      if (state.horizontalDirection === "forward") {
+        if (x >= 0.15) candidate = "right";
+        else if (x <= -0.15) candidate = "left";
+      } else if (state.horizontalDirection === "right") {
+        if (x <= -0.15) candidate = "left";
+        else if (x <= 0.08) candidate = "forward";
+      } else {
+        if (x >= 0.15) candidate = "right";
+        else if (x >= -0.08) candidate = "forward";
+      }
+
+      if (candidate === state.horizontalDirection) {
+        state.directionCandidate = null;
+        state.directionCandidateFrames = 0;
+      } else if (candidate !== state.directionCandidate) {
+        state.directionCandidate = candidate;
+        state.directionCandidateSince = now;
+        state.directionCandidateFrames = 1;
+      } else {
+        state.directionCandidateFrames++;
+        if (state.directionCandidateFrames >= 3 && now - state.directionCandidateSince >= 65) {
+          state.horizontalDirection = candidate;
+          state.directionCandidate = null;
+          state.directionCandidateFrames = 0;
+        }
+      }
+      return { x, y: state.filtered.y - state.baseline.y };
+    }
+
     function setGazeText(x, y) {
-      const horizontal = Math.abs(x) < 0.12 ? "" : x > 0 ? "right" : "left";
+      const horizontal = state.horizontalDirection === "forward" ? "" : state.horizontalDirection;
       const vertical = Math.abs(y) < 0.16 ? "" : y > 0 ? "down" : "up";
       const direction = vertical && horizontal
         ? `${vertical[0].toUpperCase()}${vertical.slice(1)}-${horizontal}`
@@ -327,13 +383,7 @@
       });
     }
 
-    function drawEyeArtwork(horizontal, vertical, landmarks) {
-      if (Math.abs(horizontal) > 0.2) {
-        state.horizontalDirection = horizontal > 0 ? "right" : "left";
-      } else if (Math.abs(horizontal) < 0.12) {
-        state.horizontalDirection = "forward";
-      }
-
+    function drawEyeArtwork(vertical, landmarks) {
       const image = state.eyeSprites[state.horizontalDirection];
       const directionNames = { forward: "EyesLookF.png", left: "EyeslookL2.png", right: "EyesLookR.png" };
       document.getElementById("spriteReadout").textContent =
@@ -365,11 +415,22 @@
       ctx.drawImage(image, x, y, width, height);
     }
 
+    function smoothLandmark(name, point, amount = 0.28) {
+      const previous = name === "nose" ? state.filteredNose : state.filteredEyes[name];
+      const next = previous
+        ? { x: previous.x + (point.x - previous.x) * amount, y: previous.y + (point.y - previous.y) * amount }
+        : { ...point };
+      if (name === "nose") state.filteredNose = next;
+      else state.filteredEyes[name] = next;
+      return next;
+    }
+
     function drawNose(landmarks) {
       const nose = landmarks[1];
       if (!nose) return;
-      const x = nose.x * overlay.width;
-      const y = nose.y * overlay.height;
+      const point = smoothLandmark("nose", nose);
+      const x = point.x * overlay.width;
+      const y = point.y * overlay.height;
       const radius = Math.max(6, overlay.width * 0.007);
       ctx.save();
       ctx.shadowColor = "#ef4444";
@@ -386,8 +447,10 @@
     }
 
     function drawEye(eye, color) {
-      const x = eye.iris.x * overlay.width;
-      const y = eye.iris.y * overlay.height;
+      const name = color === "#6ee7b7" ? "left" : "right";
+      const point = smoothLandmark(name, eye.iris);
+      const x = point.x * overlay.width;
+      const y = point.y * overlay.height;
       const radius = Math.max(7, overlay.width * 0.009);
       ctx.save();
       ctx.shadowColor = color;
@@ -411,6 +474,13 @@
       if (!landmarks) {
         state.latest = null;
         state.filtered = { ...state.baseline };
+        state.gazeSamples = [];
+        state.lastGazeTime = 0;
+        state.directionCandidate = null;
+        state.directionCandidateFrames = 0;
+        state.horizontalDirection = "forward";
+        state.filteredEyes = { left: null, right: null };
+        state.filteredNose = null;
         calibrateBtn.disabled = true;
         document.getElementById("gazeDirection").textContent = "Face not found";
         document.getElementById("gazeDetail").textContent = "Move into view and face the camera";
@@ -425,12 +495,8 @@
       const left = measureEye(landmarks, [473, 474, 475, 476, 477], [263, 362], [386, 374]);
       const right = measureEye(landmarks, [468, 469, 470, 471, 472], [33, 133], [159, 145]);
       state.latest = { x: (left.x + right.x) / 2, y: (left.y + right.y) / 2 };
-      state.filtered.x += (state.latest.x - state.filtered.x) * 0.35;
-      state.filtered.y += (state.latest.y - state.filtered.y) * 0.35;
-
-      const x = state.filtered.x - state.baseline.x;
-      const y = state.filtered.y - state.baseline.y;
-      drawEyeArtwork(x, y, landmarks);
+      const { x, y } = updateGaze(state.latest.x, state.latest.y);
+      drawEyeArtwork(y, landmarks);
       drawEye(left, "#6ee7b7");
       drawEye(right, "#c4b5fd");
       drawNose(landmarks);
@@ -498,6 +564,13 @@
         state.latest = null;
         state.baseline = { x: 0, y: 0 };
         state.filtered = { x: 0, y: 0 };
+        state.gazeSamples = [];
+        state.lastGazeTime = 0;
+        state.directionCandidate = null;
+        state.directionCandidateFrames = 0;
+        state.horizontalDirection = "forward";
+        state.filteredEyes = { left: null, right: null };
+        state.filteredNose = null;
         placeholder.hidden = true;
         stopBtn.disabled = false;
         setStatus("Camera on · tracking eyes locally", "live");
