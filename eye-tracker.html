@@ -98,10 +98,7 @@
       object-fit: fill;
     }
 
-    video {
-      visibility: hidden;
-      transform: scaleX(-1);
-    }
+    video[hidden] { display: none !important; }
 
     canvas {
       z-index: 1;
@@ -181,11 +178,11 @@
     <section class="layout" aria-label="Eye tracking controls and output">
       <div class="card camera-card">
         <div class="camera-stage" id="cameraStage">
-          <video id="camera" autoplay muted playsinline aria-hidden="true"></video>
-          <canvas id="overlay" aria-label="Eye tracking dots on a black screen"></canvas>
+          <video id="camera" hidden autoplay muted playsinline aria-hidden="true"></video>
+          <canvas id="overlay" aria-label="Black screen showing only the tracked eye dots"></canvas>
           <div class="camera-placeholder" id="placeholder">
             <span class="icon" aria-hidden="true">◎</span>
-            Choose <strong>Start camera</strong> and allow camera access. The camera image stays hidden; only the tracking dots appear on black.
+            Choose <strong>Start camera</strong> and allow camera access. The camera feed is hidden; only tracked eye dots appear on black.
           </div>
         </div>
         <div class="camera-controls">
@@ -314,13 +311,19 @@
     function drawEye(eye, color) {
       const x = eye.iris.x * overlay.width;
       const y = eye.iris.y * overlay.height;
+      const radius = Math.max(7, overlay.width * 0.009);
+      ctx.save();
+      ctx.shadowColor = color;
+      ctx.shadowBlur = Math.max(10, radius * 1.8);
       ctx.beginPath();
-      ctx.arc(x, y, Math.max(5, overlay.width * 0.009), 0, Math.PI * 2);
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
       ctx.fillStyle = color;
       ctx.fill();
-      ctx.lineWidth = Math.max(2, overlay.width * 0.003);
-      ctx.strokeStyle = "#10121b";
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = Math.max(2, overlay.width * 0.0025);
+      ctx.strokeStyle = "#fff";
       ctx.stroke();
+      ctx.restore();
     }
 
     function onResults(results) {
