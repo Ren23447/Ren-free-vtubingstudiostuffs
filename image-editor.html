@@ -1,0 +1,1080 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>High-Res PNG Image Editor (Pixlr-Style)</title>
+  <style>
+    :root {
+      --bg: #11131a;
+      --panel: #191c26;
+      --panel-2: #222634;
+      --border: #31374b;
+      --text: #f4f6fb;
+      --muted: #9fa7c2;
+      --accent: #7c3aed;
+      --accent-hover: #6d28d9;
+      --active: #ec4899;
+      --good: #22c55e;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 9px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 15px;
+    }
+
+    .pill {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.15);
+      color: #86efac;
+      border: 1px solid rgba(34, 197, 94, 0.35);
+    }
+
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    button, select, input[type="number"] {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 10px;
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+
+    input[type="number"] {
+      width: 78px;
+      cursor: text;
+    }
+
+    button:hover:not(:disabled), select:hover {
+      background: #2c3144;
+      border-color: #49516e;
+    }
+
+    button:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    button.primary {
+      background: var(--accent);
+      border-color: transparent;
+      font-weight: 600;
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    button.active {
+      background: var(--active);
+      border-color: transparent;
+      font-weight: 600;
+    }
+
+    .main-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 245px 1fr 275px;
+      min-height: 0;
+    }
+
+    .panel {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      padding: 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .panel.right {
+      border-right: none;
+      border-left: 1px solid var(--border);
+    }
+
+    .box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px;
+    }
+
+    .box h3 {
+      margin: 0 0 8px;
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+      font-size: 12.5px;
+    }
+
+    .row:last-child { margin-bottom: 0; }
+
+    input[type="range"] {
+      width: 115px;
+      accent-color: var(--accent);
+    }
+
+    input[type="color"] {
+      width: 38px;
+      height: 26px;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    .tool-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .viewport {
+      position: relative;
+      overflow: hidden;
+      background: #0c0e14;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .viewport.dragover {
+      outline: 3px dashed #a78bfa;
+      outline-offset: -10px;
+    }
+
+    #viewCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+
+    .status-bar {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
+      background: rgba(17, 19, 26, 0.88);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      color: var(--muted);
+      pointer-events: none;
+    }
+
+    .layer-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 7px 8px;
+      border-radius: 7px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      margin-bottom: 6px;
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+
+    .layer-item:last-child { margin-bottom: 0; }
+
+    .layer-item.selected {
+      border-color: var(--accent);
+      background: rgba(124, 58, 237, 0.18);
+    }
+
+    .layer-name {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .mini-btn {
+      padding: 3px 6px;
+      font-size: 11px;
+    }
+
+    .note {
+      font-size: 11.5px;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>High-Res PNG Studio</span>
+      <span class="pill">Lossless PNG • Any Image Size</span>
+    </div>
+
+    <div class="toolbar-group">
+      <button id="placeImgBtn" class="primary">Place Image (Any Size)</button>
+      <button id="newCanvasBtn">New Canvas</button>
+      <button id="undoBtn" disabled>Undo</button>
+      <button id="redoBtn" disabled>Redo</button>
+      <button id="exportPngBtn" class="primary">Download PNG</button>
+      <input type="file" id="imgInput" accept="image/*" multiple style="display:none" />
+    </div>
+  </header>
+
+  <div class="main-grid">
+    <!-- Left: Tools & Brush/Transform Settings -->
+    <aside class="panel">
+      <div class="box">
+        <h3>Tools</h3>
+        <div class="tool-grid">
+          <button id="toolMove" class="active">Move / Scale</button>
+          <button id="toolBrush">Brush</button>
+          <button id="toolEraser">Eraser</button>
+          <button id="toolWand">Magic Erase</button>
+          <button id="toolPan">Pan View</button>
+          <button id="resetViewBtn">Fit View</button>
+        </div>
+        <div class="note" style="margin-top:8px">
+          Tip: Drag &amp; drop any huge image onto the canvas. Hold <strong>Space</strong> + drag or use <strong>Pan View</strong> to move around zoomed-in art.
+        </div>
+      </div>
+
+      <div class="box">
+        <h3>Brush &amp; Eraser</h3>
+        <div class="row">
+          <label for="colorPicker">Color</label>
+          <input type="color" id="colorPicker" value="#ec4899" />
+        </div>
+        <div class="row">
+          <label for="brushSize">Size</label>
+          <input type="range" id="brushSize" min="1" max="160" value="14" />
+          <span id="brushSizeVal">14</span>
+        </div>
+        <div class="row">
+          <label for="brushOpacity">Opacity</label>
+          <input type="range" id="brushOpacity" min="5" max="100" value="100" />
+          <span id="brushOpacityVal">100%</span>
+        </div>
+        <div class="row">
+          <label for="wandTol">Magic Erase Tol.</label>
+          <input type="range" id="wandTol" min="1" max="120" value="28" />
+          <span id="wandTolVal">28</span>
+        </div>
+      </div>
+
+      <div class="box">
+        <h3>Selected Layer Transform</h3>
+        <div class="row">
+          <label for="layerScale">Scale %</label>
+          <input type="range" id="layerScale" min="5" max="300" value="100" />
+          <span id="layerScaleVal">100%</span>
+        </div>
+        <div class="row">
+          <label for="layerRotate">Rotate °</label>
+          <input type="range" id="layerRotate" min="-180" max="180" value="0" />
+          <span id="layerRotateVal">0°</span>
+        </div>
+        <div class="row" style="gap:6px">
+          <button id="flipHBtn" style="flex:1">Flip H</button>
+          <button id="flipVBtn" style="flex:1">Flip V</button>
+          <button id="fitLayerBtn" style="flex:1">Fit Canvas</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Center: Zoomable High-Res Viewport -->
+    <main class="viewport" id="viewport">
+      <canvas id="viewCanvas"></canvas>
+      <div class="status-bar" id="statusBar">Canvas: 2048×2048 | Zoom: 100%</div>
+    </main>
+
+    <!-- Right: Canvas Size, Quality & Layers -->
+    <aside class="panel right">
+      <div class="box">
+        <h3>Canvas &amp; Quality</h3>
+        <div class="row">
+          <label for="canvasW">Width</label>
+          <input type="number" id="canvasW" min="64" max="8192" step="16" value="2048" />
+          <label for="canvasH">Height</label>
+          <input type="number" id="canvasH" min="64" max="8192" step="16" value="2048" />
+        </div>
+        <div class="row">
+          <button id="applySizeBtn" style="width:100%">Resize Canvas (Keeps Layers)</button>
+        </div>
+        <div class="row">
+          <label for="smoothMode">Scaling Quality</label>
+          <select id="smoothMode">
+            <option value="high">High Smooth (Lanczos/Smooth)</option>
+            <option value="pixel">Pixel / Crisp (No Blur)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="box">
+        <h3>Layers</h3>
+        <div class="row" style="gap:6px">
+          <button id="addLayerBtn" style="flex:1">+ Layer</button>
+          <button id="moveUpBtn" class="mini-btn" title="Move Layer Up">▲</button>
+          <button id="moveDownBtn" class="mini-btn" title="Move Layer Down">▼</button>
+          <button id="mergeDownBtn" class="mini-btn" title="Merge Down">Merge</button>
+          <button id="delLayerBtn" class="mini-btn" title="Delete Layer">✕</button>
+        </div>
+        <div id="layersContainer"></div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    const viewCanvas = document.getElementById("viewCanvas");
+    const vctx = viewCanvas.getContext("2d");
+    const viewport = document.getElementById("viewport");
+    const statusBar = document.getElementById("statusBar");
+
+    const state = {
+      canvasWidth: 2048,
+      canvasHeight: 2048,
+      layers: [],
+      activeIndex: 0,
+      tool: "move",
+      color: "#ec4899",
+      brushSize: 14,
+      brushOpacity: 1,
+      wandTol: 28,
+      smoothMode: "high",
+      zoom: 0.35,
+      panX: 0,
+      panY: 0,
+      spaceHeld: false,
+      pointerMode: null, // "pan" | "move" | "draw"
+      lastScreen: null,
+      lastDoc: null,
+      undoStack: [],
+      redoStack: []
+    };
+
+    const checkerTile = document.createElement("canvas");
+    checkerTile.width = 32;
+    checkerTile.height = 32;
+    {
+      const c = checkerTile.getContext("2d");
+      c.fillStyle = "#262b3b";
+      c.fillRect(0, 0, 32, 32);
+      c.fillStyle = "#1c202d";
+      c.fillRect(0, 0, 16, 16);
+      c.fillRect(16, 16, 16, 16);
+    }
+
+    function createLayer(name, w = state.canvasWidth, h = state.canvasHeight) {
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      return {
+        id: crypto.randomUUID ? crypto.randomUUID() : String(Math.random()),
+        name,
+        visible: true,
+        x: w / 2,
+        y: h / 2,
+        scale: 1,
+        rotation: 0,
+        flipX: 1,
+        flipY: 1,
+        canvas: c
+      };
+    }
+
+    function snapshotState() {
+      const snap = {
+        canvasWidth: state.canvasWidth,
+        canvasHeight: state.canvasHeight,
+        activeIndex: state.activeIndex,
+        layers: state.layers.map((l) => {
+          const copy = document.createElement("canvas");
+          copy.width = l.canvas.width;
+          copy.height = l.canvas.height;
+          copy.getContext("2d").drawImage(l.canvas, 0, 0);
+          return {
+            id: l.id,
+            name: l.name,
+            visible: l.visible,
+            x: l.x,
+            y: l.y,
+            scale: l.scale,
+            rotation: l.rotation,
+            flipX: l.flipX,
+            flipY: l.flipY,
+            canvas: copy
+          };
+        })
+      };
+      state.undoStack.push(snap);
+      if (state.undoStack.length > 25) state.undoStack.shift();
+      state.redoStack = [];
+      updateUndoRedoButtons();
+    }
+
+    function restoreSnapshot(snap) {
+      state.canvasWidth = snap.canvasWidth;
+      state.canvasHeight = snap.canvasHeight;
+      state.activeIndex = Math.min(snap.activeIndex, snap.layers.length - 1);
+      state.layers = snap.layers.map((l) => {
+        const copy = document.createElement("canvas");
+        copy.width = l.canvas.width;
+        copy.height = l.canvas.height;
+        copy.getContext("2d").drawImage(l.canvas, 0, 0);
+        return { ...l, canvas: copy };
+      });
+      document.getElementById("canvasW").value = state.canvasWidth;
+      document.getElementById("canvasH").value = state.canvasHeight;
+      renderLayersUI();
+      syncTransformControls();
+      renderView();
+    }
+
+    function updateUndoRedoButtons() {
+      document.getElementById("undoBtn").disabled = state.undoStack.length === 0;
+      document.getElementById("redoBtn").disabled = state.redoStack.length === 0;
+    }
+
+    function getActiveLayer() {
+      return state.layers[state.activeIndex] || null;
+    }
+
+    function fitViewToScreen() {
+      const rect = viewCanvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const pad = 64;
+      const sx = (rect.width - pad) / state.canvasWidth;
+      const sy = (rect.height - pad) / state.canvasHeight;
+      state.zoom = Math.max(0.05, Math.min(4, Math.min(sx, sy)));
+      state.panX = (rect.width - state.canvasWidth * state.zoom) / 2;
+      state.panY = (rect.height - state.canvasHeight * state.zoom) / 2;
+      renderView();
+    }
+
+    function resizeViewCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = viewport.getBoundingClientRect();
+      viewCanvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      viewCanvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      vctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      renderView();
+    }
+
+    function screenToDoc(clientX, clientY) {
+      const rect = viewCanvas.getBoundingClientRect();
+      const sx = clientX - rect.left;
+      const sy = clientY - rect.top;
+      return {
+        x: (sx - state.panX) / state.zoom,
+        y: (sy - state.panY) / state.zoom
+      };
+    }
+
+    function docToLayerLocal(layer, docPt) {
+      const dx = docPt.x - layer.x;
+      const dy = docPt.y - layer.y;
+      const rad = (-layer.rotation * Math.PI) / 180;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+      const rx = dx * cos - dy * sin;
+      const ry = dx * sin + dy * cos;
+      const lx = (rx / (layer.scale * layer.flipX)) + layer.canvas.width / 2;
+      const ly = (ry / (layer.scale * layer.flipY)) + layer.canvas.height / 2;
+      return { x: lx, y: ly };
+    }
+
+    function renderComposite(targetCtx, w, h) {
+      targetCtx.clearRect(0, 0, w, h);
+      const smooth = state.smoothMode === "high";
+      for (const layer of state.layers) {
+        if (!layer.visible) continue;
+        targetCtx.save();
+        targetCtx.imageSmoothingEnabled = smooth;
+        targetCtx.imageSmoothingQuality = smooth ? "high" : "low";
+        targetCtx.translate(layer.x, layer.y);
+        targetCtx.rotate((layer.rotation * Math.PI) / 180);
+        targetCtx.scale(layer.scale * layer.flipX, layer.scale * layer.flipY);
+        targetCtx.drawImage(layer.canvas, -layer.canvas.width / 2, -layer.canvas.height / 2);
+        targetCtx.restore();
+      }
+    }
+
+    function renderView() {
+      const rect = viewCanvas.getBoundingClientRect();
+      vctx.clearRect(0, 0, rect.width, rect.height);
+
+      vctx.save();
+      vctx.translate(state.panX, state.panY);
+      vctx.scale(state.zoom, state.zoom);
+
+      // Checkerboard transparency background
+      const pat = vctx.createPattern(checkerTile, "repeat");
+      vctx.fillStyle = pat;
+      vctx.fillRect(0, 0, state.canvasWidth, state.canvasHeight);
+
+      renderComposite(vctx, state.canvasWidth, state.canvasHeight);
+
+      // Highlight active layer bounds
+      const active = getActiveLayer();
+      if (active && active.visible) {
+        vctx.save();
+        vctx.translate(active.x, active.y);
+        vctx.rotate((active.rotation * Math.PI) / 180);
+        vctx.scale(active.scale * active.flipX, active.scale * active.flipY);
+        vctx.strokeStyle = "rgba(167, 139, 250, 0.85)";
+        vctx.lineWidth = 2 / Math.max(0.2, state.zoom * active.scale);
+        vctx.setLineDash([8 / Math.max(0.2, state.zoom), 6 / Math.max(0.2, state.zoom)]);
+        vctx.strokeRect(-active.canvas.width / 2, -active.canvas.height / 2, active.canvas.width, active.canvas.height);
+        vctx.restore();
+      }
+
+      // Canvas border
+      vctx.strokeStyle = "#4b5563";
+      vctx.lineWidth = 1.5 / Math.max(0.2, state.zoom);
+      vctx.strokeRect(0, 0, state.canvasWidth, state.canvasHeight);
+
+      vctx.restore();
+
+      statusBar.textContent = `Canvas: ${state.canvasWidth}×${state.canvasHeight} | Zoom: ${Math.round(state.zoom * 100)}% | Layer: ${active ? active.name : "None"}`;
+    }
+
+    function paintStrokeOnLayer(layer, a, b) {
+      const lctx = layer.canvas.getContext("2d");
+      lctx.save();
+      lctx.globalAlpha = state.brushOpacity;
+      lctx.lineCap = "round";
+      lctx.lineJoin = "round";
+      lctx.lineWidth = state.brushSize;
+      if (state.tool === "eraser") {
+        lctx.globalCompositeOperation = "destination-out";
+        lctx.strokeStyle = "#000000";
+      } else {
+        lctx.globalCompositeOperation = "source-over";
+        lctx.strokeStyle = state.color;
+      }
+      lctx.beginPath();
+      lctx.moveTo(a.x, a.y);
+      lctx.lineTo(b.x, b.y);
+      lctx.stroke();
+      lctx.restore();
+    }
+
+    function magicEraseAt(layer, pt) {
+      const x0 = Math.floor(pt.x);
+      const y0 = Math.floor(pt.y);
+      const w = layer.canvas.width;
+      const h = layer.canvas.height;
+      if (x0 < 0 || y0 < 0 || x0 >= w || y0 >= h) return;
+
+      const lctx = layer.canvas.getContext("2d");
+      const img = lctx.getImageData(0, 0, w, h);
+      const d = img.data;
+      const startIdx = (y0 * w + x0) * 4;
+      const sr = d[startIdx], sg = d[startIdx + 1], sb = d[startIdx + 2], sa = d[startIdx + 3];
+      if (sa === 0) return;
+
+      const tol = state.wandTol;
+      const visited = new Uint8Array(w * h);
+      const stack = [x0 + y0 * w];
+
+      while (stack.length) {
+        const pos = stack.pop();
+        if (visited[pos]) continue;
+        visited[pos] = 1;
+
+        const idx = pos * 4;
+        const dr = Math.abs(d[idx] - sr);
+        const dg = Math.abs(d[idx + 1] - sg);
+        const db = Math.abs(d[idx + 2] - sb);
+        const da = Math.abs(d[idx + 3] - sa);
+        if (dr <= tol && dg <= tol && db <= tol && da <= tol) {
+          d[idx + 3] = 0;
+          const x = pos % w;
+          const y = (pos - x) / w;
+          if (x > 0) stack.push(pos - 1);
+          if (x < w - 1) stack.push(pos + 1);
+          if (y > 0) stack.push(pos - w);
+          if (y < h - 1) stack.push(pos + w);
+        }
+      }
+
+      lctx.putImageData(img, 0, 0);
+    }
+
+    // Place images of ANY size cleanly
+    function placeImageFiles(fileList) {
+      const files = Array.from(fileList || []);
+      if (!files.length) return;
+      snapshotState();
+
+      files.forEach((file, idx) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            // Auto-expand canvas if user drops an image larger than current canvas
+            if (img.naturalWidth > state.canvasWidth || img.naturalHeight > state.canvasHeight) {
+              const newW = Math.max(state.canvasWidth, img.naturalWidth);
+              const newH = Math.max(state.canvasHeight, img.naturalHeight);
+              resizeCanvasInternal(newW, newH, false);
+            }
+
+            const layer = createLayer(file.name.replace(/\.[^.]+$/, "") || `Image ${idx + 1}`, img.naturalWidth, img.naturalHeight);
+            layer.x = state.canvasWidth / 2;
+            layer.y = state.canvasHeight / 2;
+            const lctx = layer.canvas.getContext("2d");
+            lctx.imageSmoothingEnabled = state.smoothMode === "high";
+            lctx.imageSmoothingQuality = "high";
+            lctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight);
+
+            state.layers.push(layer);
+            state.activeIndex = state.layers.length - 1;
+            renderLayersUI();
+            syncTransformControls();
+            fitViewToScreen();
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function resizeCanvasInternal(newW, newH, recordUndo = true) {
+      if (recordUndo) snapshotState();
+      const dx = (newW - state.canvasWidth) / 2;
+      const dy = (newH - state.canvasHeight) / 2;
+      state.canvasWidth = newW;
+      state.canvasHeight = newH;
+      for (const l of state.layers) {
+        l.x += dx;
+        l.y += dy;
+      }
+      document.getElementById("canvasW").value = newW;
+      document.getElementById("canvasH").value = newH;
+      renderView();
+    }
+
+    function renderLayersUI() {
+      const container = document.getElementById("layersContainer");
+      container.innerHTML = "";
+      for (let i = state.layers.length - 1; i >= 0; i--) {
+        const l = state.layers[i];
+        const item = document.createElement("div");
+        item.className = "layer-item" + (i === state.activeIndex ? " selected" : "");
+        item.onclick = () => {
+          state.activeIndex = i;
+          renderLayersUI();
+          syncTransformControls();
+          renderView();
+        };
+
+        const visBtn = document.createElement("button");
+        visBtn.className = "mini-btn";
+        visBtn.textContent = l.visible ? "👁" : "—";
+        visBtn.onclick = (e) => {
+          e.stopPropagation();
+          snapshotState();
+          l.visible = !l.visible;
+          renderLayersUI();
+          renderView();
+        };
+
+        const nameSpan = document.createElement("span");
+        nameSpan.className = "layer-name";
+        nameSpan.textContent = `${l.name} (${l.canvas.width}×${l.canvas.height})`;
+
+        item.appendChild(visBtn);
+        item.appendChild(nameSpan);
+        container.appendChild(item);
+      }
+    }
+
+    function syncTransformControls() {
+      const l = getActiveLayer();
+      if (!l) return;
+      const pct = Math.round(l.scale * 100);
+      document.getElementById("layerScale").value = Math.min(300, Math.max(5, pct));
+      document.getElementById("layerScaleVal").textContent = `${pct}%`;
+      document.getElementById("layerRotate").value = Math.round(l.rotation);
+      document.getElementById("layerRotateVal").textContent = `${Math.round(l.rotation)}°`;
+    }
+
+    function setTool(t) {
+      state.tool = t;
+      ["move", "brush", "eraser", "wand", "pan"].forEach((id) => {
+        const map = { move: "toolMove", brush: "toolBrush", eraser: "toolEraser", wand: "toolWand", pan: "toolPan" };
+        document.getElementById(map[id]).classList.toggle("active", id === t);
+      });
+    }
+
+    // Pointer & Wheel interactions
+    viewCanvas.addEventListener("pointerdown", (e) => {
+      const docPt = screenToDoc(e.clientX, e.clientY);
+      state.lastScreen = { x: e.clientX, y: e.clientY };
+      state.lastDoc = docPt;
+
+      if (state.tool === "pan" || state.spaceHeld || e.button === 1) {
+        state.pointerMode = "pan";
+        return;
+      }
+
+      const layer = getActiveLayer();
+      if (!layer || !layer.visible) return;
+
+      if (state.tool === "move") {
+        snapshotState();
+        state.pointerMode = "move";
+      } else if (state.tool === "wand") {
+        snapshotState();
+        const localPt = docToLayerLocal(layer, docPt);
+        magicEraseAt(layer, localPt);
+        renderView();
+      } else if (state.tool === "brush" || state.tool === "eraser") {
+        snapshotState();
+        state.pointerMode = "draw";
+        const localPt = docToLayerLocal(layer, docPt);
+        paintStrokeOnLayer(layer, localPt, localPt);
+        renderView();
+      }
+    });
+
+    window.addEventListener("pointermove", (e) => {
+      if (!state.pointerMode) return;
+      const docPt = screenToDoc(e.clientX, e.clientY);
+
+      if (state.pointerMode === "pan" && state.lastScreen) {
+        state.panX += e.clientX - state.lastScreen.x;
+        state.panY += e.clientY - state.lastScreen.y;
+        state.lastScreen = { x: e.clientX, y: e.clientY };
+        renderView();
+      } else if (state.pointerMode === "move" && state.lastDoc) {
+        const layer = getActiveLayer();
+        if (layer) {
+          layer.x += docPt.x - state.lastDoc.x;
+          layer.y += docPt.y - state.lastDoc.y;
+          state.lastDoc = docPt;
+          renderView();
+        }
+      } else if (state.pointerMode === "draw" && state.lastDoc) {
+        const layer = getActiveLayer();
+        if (layer) {
+          const prevLocal = docToLayerLocal(layer, state.lastDoc);
+          const nextLocal = docToLayerLocal(layer, docPt);
+          paintStrokeOnLayer(layer, prevLocal, nextLocal);
+          state.lastDoc = docPt;
+          renderView();
+        }
+      }
+    });
+
+    window.addEventListener("pointerup", () => {
+      state.pointerMode = null;
+      state.lastScreen = null;
+      state.lastDoc = null;
+    });
+
+    viewCanvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const rect = viewCanvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const prevZoom = state.zoom;
+      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+      state.zoom = Math.max(0.05, Math.min(8, state.zoom * factor));
+      state.panX = mx - ((mx - state.panX) / prevZoom) * state.zoom;
+      state.panY = my - ((my - state.panY) / prevZoom) * state.zoom;
+      renderView();
+    }, { passive: false });
+
+    // Drag & drop files from Windows Explorer
+    viewport.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      viewport.classList.add("dragover");
+    });
+    viewport.addEventListener("dragleave", () => viewport.classList.remove("dragover"));
+    viewport.addEventListener("drop", (e) => {
+      e.preventDefault();
+      viewport.classList.remove("dragover");
+      if (e.dataTransfer?.files?.length) placeImageFiles(e.dataTransfer.files);
+    });
+
+    // Buttons & controls
+    document.getElementById("placeImgBtn").onclick = () => document.getElementById("imgInput").click();
+    document.getElementById("imgInput").onchange = (e) => placeImageFiles(e.target.files);
+
+    document.getElementById("newCanvasBtn").onclick = () => {
+      snapshotState();
+      state.layers = [createLayer("Layer 1", state.canvasWidth, state.canvasHeight)];
+      state.activeIndex = 0;
+      renderLayersUI();
+      syncTransformControls();
+      fitViewToScreen();
+    };
+
+    document.getElementById("applySizeBtn").onclick = () => {
+      const w = Math.max(64, Math.min(8192, Number(document.getElementById("canvasW").value) || 2048));
+      const h = Math.max(64, Math.min(8192, Number(document.getElementById("canvasH").value) || 2048));
+      resizeCanvasInternal(w, h, true);
+      fitViewToScreen();
+    };
+
+    document.getElementById("smoothMode").onchange = (e) => {
+      state.smoothMode = e.target.value;
+      renderView();
+    };
+
+    document.getElementById("toolMove").onclick = () => setTool("move");
+    document.getElementById("toolBrush").onclick = () => setTool("brush");
+    document.getElementById("toolEraser").onclick = () => setTool("eraser");
+    document.getElementById("toolWand").onclick = () => setTool("wand");
+    document.getElementById("toolPan").onclick = () => setTool("pan");
+    document.getElementById("resetViewBtn").onclick = fitViewToScreen;
+
+    document.getElementById("colorPicker").oninput = (e) => (state.color = e.target.value);
+    document.getElementById("brushSize").oninput = (e) => {
+      state.brushSize = Number(e.target.value);
+      document.getElementById("brushSizeVal").textContent = String(state.brushSize);
+    };
+    document.getElementById("brushOpacity").oninput = (e) => {
+      state.brushOpacity = Number(e.target.value) / 100;
+      document.getElementById("brushOpacityVal").textContent = `${e.target.value}%`;
+    };
+    document.getElementById("wandTol").oninput = (e) => {
+      state.wandTol = Number(e.target.value);
+      document.getElementById("wandTolVal").textContent = String(state.wandTol);
+    };
+
+    document.getElementById("layerScale").oninput = (e) => {
+      const l = getActiveLayer();
+      if (!l) return;
+      l.scale = Number(e.target.value) / 100;
+      document.getElementById("layerScaleVal").textContent = `${e.target.value}%`;
+      renderView();
+    };
+
+    document.getElementById("layerRotate").oninput = (e) => {
+      const l = getActiveLayer();
+      if (!l) return;
+      l.rotation = Number(e.target.value);
+      document.getElementById("layerRotateVal").textContent = `${e.target.value}°`;
+      renderView();
+    };
+
+    document.getElementById("flipHBtn").onclick = () => {
+      const l = getActiveLayer();
+      if (!l) return;
+      snapshotState();
+      l.flipX *= -1;
+      renderView();
+    };
+
+    document.getElementById("flipVBtn").onclick = () => {
+      const l = getActiveLayer();
+      if (!l) return;
+      snapshotState();
+      l.flipY *= -1;
+      renderView();
+    };
+
+    document.getElementById("fitLayerBtn").onclick = () => {
+      const l = getActiveLayer();
+      if (!l) return;
+      snapshotState();
+      l.x = state.canvasWidth / 2;
+      l.y = state.canvasHeight / 2;
+      l.rotation = 0;
+      l.scale = Math.min(state.canvasWidth / l.canvas.width, state.canvasHeight / l.canvas.height);
+      syncTransformControls();
+      renderView();
+    };
+
+    document.getElementById("addLayerBtn").onclick = () => {
+      snapshotState();
+      state.layers.push(createLayer(`Layer ${state.layers.length + 1}`, state.canvasWidth, state.canvasHeight));
+      state.activeIndex = state.layers.length - 1;
+      renderLayersUI();
+      syncTransformControls();
+      renderView();
+    };
+
+    document.getElementById("moveUpBtn").onclick = () => {
+      if (state.activeIndex >= state.layers.length - 1) return;
+      snapshotState();
+      const i = state.activeIndex;
+      [state.layers[i], state.layers[i + 1]] = [state.layers[i + 1], state.layers[i]];
+      state.activeIndex = i + 1;
+      renderLayersUI();
+      renderView();
+    };
+
+    document.getElementById("moveDownBtn").onclick = () => {
+      if (state.activeIndex <= 0) return;
+      snapshotState();
+      const i = state.activeIndex;
+      [state.layers[i], state.layers[i - 1]] = [state.layers[i - 1], state.layers[i]];
+      state.activeIndex = i - 1;
+      renderLayersUI();
+      renderView();
+    };
+
+    document.getElementById("mergeDownBtn").onclick = () => {
+      if (state.activeIndex <= 0) return;
+      snapshotState();
+      const upper = state.layers[state.activeIndex];
+      const lower = state.layers[state.activeIndex - 1];
+      const merged = createLayer(lower.name, state.canvasWidth, state.canvasHeight);
+      const mctx = merged.canvas.getContext("2d");
+      [lower, upper].forEach((l) => {
+        if (!l.visible) return;
+        mctx.save();
+        mctx.imageSmoothingEnabled = state.smoothMode === "high";
+        mctx.imageSmoothingQuality = "high";
+        mctx.translate(l.x, l.y);
+        mctx.rotate((l.rotation * Math.PI) / 180);
+        mctx.scale(l.scale * l.flipX, l.scale * l.flipY);
+        mctx.drawImage(l.canvas, -l.canvas.width / 2, -l.canvas.height / 2);
+        mctx.restore();
+      });
+      state.layers.splice(state.activeIndex - 1, 2, merged);
+      state.activeIndex -= 1;
+      renderLayersUI();
+      syncTransformControls();
+      renderView();
+    };
+
+    document.getElementById("delLayerBtn").onclick = () => {
+      if (state.layers.length <= 1) return;
+      snapshotState();
+      state.layers.splice(state.activeIndex, 1);
+      state.activeIndex = Math.max(0, state.activeIndex - 1);
+      renderLayersUI();
+      syncTransformControls();
+      renderView();
+    };
+
+    document.getElementById("undoBtn").onclick = () => {
+      if (!state.undoStack.length) return;
+      const currentSnap = {
+        canvasWidth: state.canvasWidth,
+        canvasHeight: state.canvasHeight,
+        activeIndex: state.activeIndex,
+        layers: state.layers.map((l) => {
+          const copy = document.createElement("canvas");
+          copy.width = l.canvas.width;
+          copy.height = l.canvas.height;
+          copy.getContext("2d").drawImage(l.canvas, 0, 0);
+          return { ...l, canvas: copy };
+        })
+      };
+      state.redoStack.push(currentSnap);
+      const prev = state.undoStack.pop();
+      updateUndoRedoButtons();
+      restoreSnapshot(prev);
+    };
+
+    document.getElementById("redoBtn").onclick = () => {
+      if (!state.redoStack.length) return;
+      const currentSnap = {
+        canvasWidth: state.canvasWidth,
+        canvasHeight: state.canvasHeight,
+        activeIndex: state.activeIndex,
+        layers: state.layers.map((l) => {
+          const copy = document.createElement("canvas");
+          copy.width = l.canvas.width;
+          copy.height = l.canvas.height;
+          copy.getContext("2d").drawImage(l.canvas, 0, 0);
+          return { ...l, canvas: copy };
+        })
+      };
+      state.undoStack.push(currentSnap);
+      const next = state.redoStack.pop();
+      updateUndoRedoButtons();
+      restoreSnapshot(next);
+    };
+
+    document.getElementById("exportPngBtn").onclick = () => {
+      const out = document.createElement("canvas");
+      out.width = state.canvasWidth;
+      out.height = state.canvasHeight;
+      const octx = out.getContext("2d");
+      renderComposite(octx, out.width, out.height);
+      out.toBlob((blob) => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `highres_export_${state.canvasWidth}x${state.canvasHeight}.png`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }, "image/png");
+    };
+
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Space") state.spaceHeld = true;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) document.getElementById("redoBtn").click();
+        else document.getElementById("undoBtn").click();
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      if (e.code === "Space") state.spaceHeld = false;
+    });
+
+    window.addEventListener("resize", resizeViewCanvas);
+
+    // Init default 2048x2048 high-res canvas
+    state.layers = [createLayer("Layer 1", state.canvasWidth, state.canvasHeight)];
+    renderLayersUI();
+    syncTransformControls();
+    resizeViewCanvas();
+    fitViewToScreen();
+  </script>
+</body>
+</html>
