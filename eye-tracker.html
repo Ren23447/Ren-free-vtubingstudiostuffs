@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Avatar Gaze, Blink, Mouth, Hat & Hair Physics Tracker</title>
+  <title>Avatar Gaze, Blink, Mouth, Hat, Collar, Body & Hair Physics Tracker</title>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/face_mesh.js" crossorigin="anonymous"></script>
   <style>
     :root {
@@ -383,6 +383,8 @@
         <select id="activeLayerSelect">
           <option value="hairTop">Hair Top Layer (Front)</option>
           <option value="hat">Hat (Above Top Hair)</option>
+          <option value="collarOver">Collar Over (Over Neck)</option>
+          <option value="body">Body (Under Collar)</option>
           <option value="eyes">Eyes Artwork</option>
           <option value="blink">Blink Artwork (F / L / R)</option>
           <option value="mouth">Mouth (Closed / Open)</option>
@@ -390,6 +392,7 @@
           <option value="earLeft">Left Ear (Under Head)</option>
           <option value="earRight">Right Ear (Under Head)</option>
           <option value="hairBack">Hair Bottom Layer (Back)</option>
+          <option value="collarBack">Collar Back (Behind Neck)</option>
         </select>
         <button id="mouseEditToggleBtn" type="button" class="toggle-active">Mouse Drag/Wheel: ON</button>
         <span class="sub" style="margin:0;">Drag on canvas to move · Scroll wheel to scale</span>
@@ -402,7 +405,7 @@
         <div id="placeholder" class="placeholder">
           <div>
             <div style="font-weight:700;color:#e6edf7;margin-bottom:6px;">Camera Preview & Avatar Canvas</div>
-            <div>Click <strong>Start Camera</strong> to load your sprites, mic lip-sync, and gaze/blink/head/hair/hat tracking locally.</div>
+            <div>Click <strong>Start Camera</strong> to load your sprites, mic lip-sync, and gaze/blink/head/hair/collar/body/hat tracking locally.</div>
           </div>
         </div>
       </div>
@@ -472,6 +475,95 @@
         <div id="layerOrderList" class="layer-list"></div>
       </div>
 
+      <div id="section-collarOver" class="asset-section">
+        <div class="group-title">
+          <span>Collar Over (Over Neck)</span>
+          <button type="button" class="flip-mini-btn" data-flip-group="collarOver">Flip: OFF</button>
+        </div>
+        <div class="slider-item">
+          <div class="slider-top"><span>Scale (Size)</span><span id="collarOverScaleValue">86%</span></div>
+          <input id="collarOverScale" type="range" min="20" max="240" value="86" />
+        </div>
+        <div class="slider-item">
+          <div class="slider-top"><span>Width</span><span id="collarOverWidthValue">133%</span></div>
+          <input id="collarOverWidth" type="range" min="40" max="240" value="133" />
+        </div>
+        <div class="slider-item">
+          <div class="slider-top"><span>Height</span><span id="collarOverHeightValue">124%</span></div>
+          <input id="collarOverHeight" type="range" min="40" max="240" value="124" />
+        </div>
+        <div class="slider-item">
+          <div class="slider-top"><span>X Location</span><span id="collarOverOffsetXValue">0%</span></div>
+          <input id="collarOverOffsetX" type="range" min="-80" max="80" value="0" />
+        </div>
+        <div class="slider-item">
+          <div class="slider-top"><span>Y Location</span><span id="collarOverOffsetYValue">3%</span></div>
+          <input id="collarOverOffsetY" type="range" min="-80" max="80" value="3" />
+        </div>
+        <div class="slider-item">
+          <div class="slider-top"><span>Over Collar Sway</span><span id="collarOverSwayValue">145%</span></div>
+          <input id="collarOverSway" type="range" min="0" max="250" value="145" />
+        </div>
+      </div>
+
+      <div id="section-body" class="asset-section">
+        <div class="group-title">
+          <span>Body (Under Collar)</span>
+          <button type="button" class="flip-mini-btn" data-flip-group="body">Flip: OFF</button>
+        </div>
+        <div class="slider-item">
+          <div class="slider-top"><span>Scale (Size)</span><span id="bodyScaleValue">100%</span></div>
+          <input id="bodyScale" type="range" min="20" max="240" value="100" />
+        </div>
+        <div class="slider-item">
+          <div class="slider-top"><span>Width</span><span id="bodyWidthValue">120%</span></div>
+          <input id="bodyWidth" type="range" min="40" max="240" value="120" />
+        </div>
+        <div class="slider-item">
+          <div class="slider-top"><span>Height</span><span id="bodyHeightValue">100%</span></div>
+          <input id="bodyHeight" type="range" min="40" max="240" value="100" />
+        </div>
+        <div class="slider-item">
+          <div class="slider-top"><span>X Location</span><span id="bodyOffsetXValue">0%</span></div>
+          <input id="bodyOffsetX" type="range" min="-80" max="80" value="0" />
+        </div>
+        <div class="slider-item">
+          <div class="slider-top"><span>Y Location</span><span id="bodyOffsetYValue">14%</span></div>
+          <input id="bodyOffsetY" type="range" min="-80" max="80" value="14" />
+        </div>
+        <div class="slider-item">
+          <div class="slider-top"><span>Body Sway</span><span id="bodySwayValue">20%</span></div>
+          <input id="bodySway" type="range" min="0" max="100" value="20" />
+        </div>
+      </div>
+
+      <div id="section-collarBack" class="asset-section">
+        <div class="group-title">
+          <span>Collar Back (Behind Neck)</span>
+          <button type="button" class="flip-mini-btn" data-flip-group="collarBack">Flip: OFF</button>
+        </div>
+        <div class="slider-item">
+          <div class="slider-top"><span>Scale (Size)</span><span id="collarBackScaleValue">76%</span></div>
+          <input id="collarBackScale" type="range" min="20" max="240" value="76" />
+        </div>
+        <div class="slider-item">
+          <div class="slider-top"><span>Width</span><span id="collarBackWidthValue">120%</span></div>
+          <input id="collarBackWidth" type="range" min="40" max="240" value="120" />
+        </div>
+        <div class="slider-item">
+          <div class="slider-top"><span>Height</span><span id="collarBackHeightValue">100%</span></div>
+          <input id="collarBackHeight" type="range" min="40" max="240" value="100" />
+        </div>
+        <div class="slider-item">
+          <div class="slider-top"><span>X Location</span><span id="collarBackOffsetXValue">5%</span></div>
+          <input id="collarBackOffsetX" type="range" min="-80" max="80" value="5" />
+        </div>
+        <div class="slider-item">
+          <div class="slider-top"><span>Y Location</span><span id="collarBackOffsetYValue">-3%</span></div>
+          <input id="collarBackOffsetY" type="range" min="-80" max="80" value="-3" />
+        </div>
+      </div>
+
       <div id="section-blink" class="asset-section">
         <div class="group-title">
           <span>Blink Artwork (Front Base / F / L / R)</span>
@@ -501,8 +593,8 @@
         <div class="sub-group-box">
           <div class="sub-group-title">Left Blink (eyesBL.png)</div>
           <div class="slider-item">
-            <div class="slider-top"><span>Left Blink Scale</span><span id="blinkLeftScaleValue">100%</span></div>
-            <input id="blinkLeftScale" type="range" min="40" max="200" value="100" />
+            <div class="slider-top"><span>Left Blink Scale</span><span id="blinkLeftScaleValue">101%</span></div>
+            <input id="blinkLeftScale" type="range" min="40" max="200" value="101" />
           </div>
           <div class="slider-item">
             <div class="slider-top"><span>Left Blink Width</span><span id="blinkLeftWidthValue">100%</span></div>
@@ -541,8 +633,8 @@
             <input id="blinkRightX" type="range" min="-80" max="80" value="0" />
           </div>
           <div class="slider-item">
-            <div class="slider-top"><span>Right Blink Y Location</span><span id="blinkRightYValue">0%</span></div>
-            <input id="blinkRightY" type="range" min="-80" max="80" value="0" />
+            <div class="slider-top"><span>Right Blink Y Location</span><span id="blinkRightYValue">17%</span></div>
+            <input id="blinkRightY" type="range" min="-80" max="80" value="17" />
           </div>
         </div>
       </div>
@@ -809,12 +901,12 @@
           <input id="hairTopHeight" type="range" min="40" max="240" value="100" />
         </div>
         <div class="slider-item">
-          <div class="slider-top"><span>X Location</span><span id="hairTopOffsetXValue">0%</span></div>
-          <input id="hairTopOffsetX" type="range" min="-80" max="80" value="0" />
+          <div class="slider-top"><span>X Location</span><span id="hairTopOffsetXValue">2%</span></div>
+          <input id="hairTopOffsetX" type="range" min="-80" max="80" value="2" />
         </div>
         <div class="slider-item">
-          <div class="slider-top"><span>Y Location</span><span id="hairTopOffsetYValue">-32%</span></div>
-          <input id="hairTopOffsetY" type="range" min="-80" max="80" value="-32" />
+          <div class="slider-top"><span>Y Location</span><span id="hairTopOffsetYValue">-27%</span></div>
+          <input id="hairTopOffsetY" type="range" min="-80" max="80" value="-27" />
         </div>
       </div>
 
@@ -851,14 +943,20 @@
       hairTop:     "https://raw.githubusercontent.com/Ren23447/Ren-free-vtubingstudiostuffs/main/HairLT2.png",
       mouthClosed: "https://raw.githubusercontent.com/Ren23447/Ren-free-vtubingstudiostuffs/main/MouthC2.png",
       mouthOpen:   "https://raw.githubusercontent.com/Ren23447/Ren-free-vtubingstudiostuffs/main/MouthO2.png",
-      hat:         "https://raw.githubusercontent.com/Ren23447/Ren-free-vtubingstudiostuffs/main/Hat.png"
+      hat:         "https://raw.githubusercontent.com/Ren23447/Ren-free-vtubingstudiostuffs/main/Hat.png",
+      collarBack:  "https://raw.githubusercontent.com/Ren23447/Ren-free-vtubingstudiostuffs/main/colarB2.png",
+      collarOver:  "https://raw.githubusercontent.com/Ren23447/Ren-free-vtubingstudiostuffs/main/colarOverL1.png",
+      body:        "https://raw.githubusercontent.com/Ren23447/Ren-free-vtubingstudiostuffs/main/body3.png"
     };
 
-    const ASSET_GROUPS = ["head", "earLeft", "earRight", "eyes", "blink", "mouth", "hairBack", "hairTop", "hat"];
+    const ASSET_GROUPS = ["collarBack", "body", "collarOver", "head", "earLeft", "earRight", "eyes", "blink", "mouth", "hairBack", "hairTop", "hat"];
     const DIRECTIONAL_HEAD_PROPS = ["scale", "width", "height", "x", "y"];
     const DIRECTIONAL_BLINK_PROPS = ["scale", "width", "height", "x", "y"];
 
     const LAYER_LABELS = {
+      collarBack: "Collar Back (Behind Neck)",
+      body: "Body (Under Collar)",
+      collarOver: "Collar Over (Over Neck)",
       hairBack: "Hair Bottom (Back)",
       earLeft: "Left Ear",
       earRight: "Right Ear",
@@ -871,41 +969,52 @@
     };
 
     const DEFAULT_LAYER_ORDER = [
-      "hairBack",
       "earLeft",
+      "hairBack",
+      "collarBack",
       "earRight",
       "head",
       "mouth",
       "hairTop",
       "eyes",
       "blink",
-      "hat"
+      "hat",
+      "body",
+      "collarOver"
     ];
 
     const DEFAULT_ART = {
-      head:     { scale: 0.93, width: 1,    height: 1, x: 0,                  y: 0,                  flipX: false },
-      earLeft:  { scale: 0.46, width: 1.46, height: 1, x: 60,                 y: -9,                 flipX: false },
-      earRight: { scale: 0.39, width: 1.46, height: 1, x: -60.41874902995497, y: -1.8343538893058964, flipX: false },
-      eyes:     { scale: 1.89, width: 0.93, height: 1, x: -2,                 y: -7,                 flipX: false },
-      blink:    { scale: 1.89, width: 1.4,  height: 1, x: -2,                 y: -7,                 flipX: false },
-      mouth:    { scale: 0.39, width: 1.37, height: 1, x: 0,                  y: 36,                 flipX: false },
-      hairBack: { scale: 1,    width: 1,    height: 1, x: 0,                  y: 0,                  flipX: false },
-      hairTop:  { scale: 0.76, width: 1.42, height: 1, x: 0,                  y: -32,                flipX: false },
-      hat:      { scale: 0.91, width: 1.44, height: 1, x: -2.263325974666196, y: 40.971437299526485, flipX: true }
+      collarBack: { scale: 0.76, width: 1.2,  height: 1,    x: 5,                  y: -2.981518252634822, flipX: false },
+      body:       { scale: 1.34,  width: 1.2,  height: 1,    x: -0.6789977923998549,                  y: 35.59676187566825,                 flipX: false },
+      collarOver: { scale: 0.82, width: 1.05, height: 0.83, x: -2.83773067278222, y: -6.207423247288823, flipX: false },
+      head:       { scale: 0.93, width: 1,    height: 1,    x: 0,                  y: 0,                  flipX: false },
+      earLeft:    { scale: 0.46, width: 1.46, height: 1,    x: 60,                 y: -9,                 flipX: false },
+      earRight:   { scale: 0.39, width: 1.46, height: 1,    x: -60.41874902995497, y: -1.8343538893058964, flipX: false },
+      eyes:       { scale: 1.89, width: 0.93, height: 1,    x: -2,                 y: -7,                 flipX: false },
+      blink:      { scale: 1.89, width: 1.4,  height: 1,    x: -2,                 y: -7,                 flipX: false },
+      mouth:      { scale: 0.39, width: 1.37, height: 1,    x: 0,                  y: 36,                 flipX: false },
+      hairBack:   { scale: 1,    width: 1,    height: 1,    x: 0,                  y: 0,                  flipX: false },
+      hairTop:    { scale: 0.76, width: 1.42, height: 1,    x: 2.036993377199507,  y: -26.75790438368717, flipX: false },
+      hat:        { scale: 0.91, width: 1.44, height: 1,    x: -2.263325974666196, y: 40.971437299526485, flipX: true }
     };
 
     const DEFAULT_DIRECTIONAL_HEAD = {
       left:  { scale: 1.6,  width: 1.31, height: 1, x: -9, y: -1 },
-      right: { scale: 1.59, width: 1.19, height: 1, x: -1, y: 3 }
+      right: { scale: 1.47, width: 1.11, height: 1, x: 0.18933922026707029, y: 9.387047502672972 }
     };
 
     const DEFAULT_DIRECTIONAL_BLINK = {
-      left:  { scale: 1, width: 1, height: 1, x: 0, y: 0 },
-      right: { scale: 1, width: 1, height: 1, x: 0, y: 0 }
+      left:  { scale: 1.01, width: 1, height: 1, x: 0, y: 0 },
+      right: { scale: 1,    width: 1, height: 1, x: 0, y: 17 }
     };
 
     const DEFAULT_MOUTH_TURN = {
       turnX: 1.0
+    };
+
+    const DEFAULT_SWAY_CONFIG = {
+      collarOverSway: 1.45,
+      bodySway: 0.2
     };
 
     const DEFAULT_SENSITIVITY = 1.0;
@@ -966,6 +1075,10 @@
       hairMotion: { x: 0, y: 0, rotation: 0, vx: 0, vy: 0, rotationVelocity: 0 },
       earMotion: { x: 0, vx: 0, y: 0, vy: 0, tilt: 0, tiltVel: 0, phase: 0 },
       hatMotion: { x: 0, vx: 0, tilt: 0, tiltVel: 0 },
+      collarMotion: { x: 0, vx: 0, tilt: 0, tiltVel: 0 },
+      collarOverMotion: { x: 0, vx: 0, tilt: 0, tiltVel: 0 },
+      bodyMotion: { x: 0, vx: 0, tilt: 0, tiltVel: 0 },
+      swayConfig: structuredClone(DEFAULT_SWAY_CONFIG),
       hairHeadVelocity: { x: 0, y: 0 },
       previousHairHeadVelocity: { x: 0, y: 0 },
       previousHairAnchor: null,
@@ -1090,6 +1203,9 @@
       state.hairMotion = { x: 0, y: 0, rotation: 0, vx: 0, vy: 0, rotationVelocity: 0 };
       state.earMotion = { x: 0, vx: 0, y: 0, vy: 0, tilt: 0, tiltVel: 0, phase: 0 };
       state.hatMotion = { x: 0, vx: 0, tilt: 0, tiltVel: 0 };
+      state.collarMotion = { x: 0, vx: 0, tilt: 0, tiltVel: 0 };
+      state.collarOverMotion = { x: 0, vx: 0, tilt: 0, tiltVel: 0 };
+      state.bodyMotion = { x: 0, vx: 0, tilt: 0, tiltVel: 0 };
       state.hairHeadVelocity = { x: 0, y: 0 };
       state.previousHairHeadVelocity = { x: 0, y: 0 };
       state.previousHairAnchor = null;
@@ -1435,6 +1551,50 @@
       state.hatMotion.tiltVel += hatForceTilt * dt;
       state.hatMotion.x += state.hatMotion.vx * dt;
       state.hatMotion.tilt += state.hatMotion.tiltVel * dt;
+
+      // Left-to-right sway for collar behind the neck
+      const targetCollarX = Math.max(-0.018, Math.min(0.018, -state.hairHeadVelocity.x * 0.009 - accelX * 0.0004));
+      const targetCollarTilt = Math.max(-0.09, Math.min(0.09, -state.hairHeadVelocity.x * 0.042 - accelX * 0.0018));
+      const collarStiffness = 62;
+      const collarDamping = 7.8;
+
+      const collarForceX = (targetCollarX - state.collarMotion.x) * collarStiffness - state.collarMotion.vx * collarDamping;
+      const collarForceTilt = (targetCollarTilt - state.collarMotion.tilt) * collarStiffness - state.collarMotion.tiltVel * collarDamping;
+
+      state.collarMotion.vx += collarForceX * dt;
+      state.collarMotion.tiltVel += collarForceTilt * dt;
+      state.collarMotion.x += state.collarMotion.vx * dt;
+      state.collarMotion.tilt += state.collarMotion.tiltVel * dt;
+
+      // Left-to-right sway for collar over the neck (boosted)
+      const overMult = state.swayConfig.collarOverSway ?? 1.45;
+      const targetOverX = Math.max(-0.036, Math.min(0.036, (-state.hairHeadVelocity.x * 0.014 - accelX * 0.00065) * overMult));
+      const targetOverTilt = Math.max(-0.19, Math.min(0.19, (-state.hairHeadVelocity.x * 0.068 - accelX * 0.0029) * overMult));
+      const overStiffness = 62;
+      const overDamping = 6.8;
+
+      const overForceX = (targetOverX - state.collarOverMotion.x) * overStiffness - state.collarOverMotion.vx * overDamping;
+      const overForceTilt = (targetOverTilt - state.collarOverMotion.tilt) * overStiffness - state.collarOverMotion.tiltVel * overDamping;
+
+      state.collarOverMotion.vx += overForceX * dt;
+      state.collarOverMotion.tiltVel += overForceTilt * dt;
+      state.collarOverMotion.x += state.collarOverMotion.vx * dt;
+      state.collarOverMotion.tilt += state.collarOverMotion.tiltVel * dt;
+
+      // Subtle sway for body under collar
+      const bodyMult = state.swayConfig.bodySway ?? 0.2;
+      const targetBodyX = Math.max(-0.012, Math.min(0.012, (-state.hairHeadVelocity.x * 0.006 - accelX * 0.00025) * bodyMult));
+      const targetBodyTilt = Math.max(-0.05, Math.min(0.05, (-state.hairHeadVelocity.x * 0.025 - accelX * 0.001) * bodyMult));
+      const bodyStiffness = 70;
+      const bodyDamping = 8.5;
+
+      const bodyForceX = (targetBodyX - state.bodyMotion.x) * bodyStiffness - state.bodyMotion.vx * bodyDamping;
+      const bodyForceTilt = (targetBodyTilt - state.bodyMotion.tilt) * bodyStiffness - state.bodyMotion.tiltVel * bodyDamping;
+
+      state.bodyMotion.vx += bodyForceX * dt;
+      state.bodyMotion.tiltVel += bodyForceTilt * dt;
+      state.bodyMotion.x += state.bodyMotion.vx * dt;
+      state.bodyMotion.tilt += state.bodyMotion.tiltVel * dt;
     }
 
     function getAssetBox(landmarks, nosePoint, artConfig, widthMult = 2.15, heightMult = 2.05, yBias = -0.03, extraScale = 1) {
@@ -1483,6 +1643,81 @@
       ctx.rotate(state.hairMotion.rotation * motionScale);
       if (flipX) ctx.scale(-1, 1);
       ctx.drawImage(img, -box.w / 2, 0, box.w, box.h);
+      ctx.restore();
+    }
+
+    function drawCollarBack(landmarks, nosePoint) {
+      if (!state.sprites.collarBack) return;
+      const headBox = getAssetBox(landmarks, nosePoint, state.art.head, 2.15, 2.05, -0.03);
+      const cfg = state.art.collarBack;
+      const distFactor = state.smoothedDistanceScale;
+      const widthFactor = cfg.width ?? 1;
+      const heightFactor = cfg.height ?? 1;
+
+      const w = headBox.w * cfg.scale * widthFactor;
+      const h = headBox.h * cfg.scale * 0.55 * heightFactor;
+      const neckBaseY = headBox.y + headBox.h * 0.42;
+      const x = headBox.x + (cfg.x / 100) * headBox.w * 0.65 * distFactor;
+      const y = neckBaseY + (cfg.y / 100) * headBox.h * 0.65 * distFactor;
+
+      const swayX = state.collarMotion.x * overlay.width;
+      const tilt = state.collarMotion.tilt;
+
+      ctx.save();
+      ctx.translate(x + swayX, y);
+      ctx.rotate(tilt);
+      if (cfg.flipX) ctx.scale(-1, 1);
+      ctx.drawImage(state.sprites.collarBack, -w / 2, -h / 2, w, h);
+      ctx.restore();
+    }
+
+    function drawBody(landmarks, nosePoint) {
+      if (!state.sprites.body) return;
+      const headBox = getAssetBox(landmarks, nosePoint, state.art.head, 2.15, 2.05, -0.03);
+      const cfg = state.art.body;
+      const distFactor = state.smoothedDistanceScale;
+      const widthFactor = cfg.width ?? 1;
+      const heightFactor = cfg.height ?? 1;
+
+      const w = headBox.w * cfg.scale * widthFactor;
+      const h = headBox.h * cfg.scale * 0.85 * heightFactor;
+      const torsoTopY = headBox.y + headBox.h * 0.48;
+      const x = headBox.x + (cfg.x / 100) * headBox.w * 0.65 * distFactor;
+      const y = torsoTopY + (cfg.y / 100) * headBox.h * 0.65 * distFactor;
+
+      const swayX = state.bodyMotion.x * overlay.width;
+      const tilt = state.bodyMotion.tilt;
+
+      ctx.save();
+      ctx.translate(x + swayX, y);
+      ctx.rotate(tilt);
+      if (cfg.flipX) ctx.scale(-1, 1);
+      ctx.drawImage(state.sprites.body, -w / 2, -h / 2, w, h);
+      ctx.restore();
+    }
+
+    function drawCollarOver(landmarks, nosePoint) {
+      if (!state.sprites.collarOver) return;
+      const headBox = getAssetBox(landmarks, nosePoint, state.art.head, 2.15, 2.05, -0.03);
+      const cfg = state.art.collarOver;
+      const distFactor = state.smoothedDistanceScale;
+      const widthFactor = cfg.width ?? 1;
+      const heightFactor = cfg.height ?? 1;
+
+      const w = headBox.w * cfg.scale * widthFactor;
+      const h = headBox.h * cfg.scale * 0.55 * heightFactor;
+      const neckBaseY = headBox.y + headBox.h * 0.42;
+      const x = headBox.x + (cfg.x / 100) * headBox.w * 0.65 * distFactor;
+      const y = neckBaseY + (cfg.y / 100) * headBox.h * 0.65 * distFactor;
+
+      const swayX = state.collarOverMotion.x * overlay.width;
+      const tilt = state.collarOverMotion.tilt;
+
+      ctx.save();
+      ctx.translate(x + swayX, y);
+      ctx.rotate(tilt);
+      if (cfg.flipX) ctx.scale(-1, 1);
+      ctx.drawImage(state.sprites.collarOver, -w / 2, -h / 2, w, h);
       ctx.restore();
     }
 
@@ -1766,6 +2001,15 @@
 
     function drawLayerByName(layerName, gazeX, landmarks, nosePoint) {
       switch (layerName) {
+        case "collarBack":
+          drawCollarBack(landmarks, nosePoint);
+          break;
+        case "body":
+          drawBody(landmarks, nosePoint);
+          break;
+        case "collarOver":
+          drawCollarOver(landmarks, nosePoint);
+          break;
         case "hairBack":
           drawBackHair(landmarks, nosePoint);
           break;
@@ -2190,6 +2434,14 @@
         }
       }
 
+      const overSwayPct = Math.round((state.swayConfig.collarOverSway ?? 1.45) * 100);
+      document.getElementById("collarOverSway").value = String(overSwayPct);
+      document.getElementById("collarOverSwayValue").textContent = `${overSwayPct}%`;
+
+      const bodySwayPct = Math.round((state.swayConfig.bodySway ?? 0.2) * 100);
+      document.getElementById("bodySway").value = String(bodySwayPct);
+      document.getElementById("bodySwayValue").textContent = `${bodySwayPct}%`;
+
       for (const side of ["left", "right"]) {
         for (const prop of DIRECTIONAL_HEAD_PROPS) {
           const inputId = getDirectionalHeadControlId(side, prop);
@@ -2349,9 +2601,23 @@
       document.getElementById("micThresholdValue").textContent = `${val}%`;
     });
 
+    document.getElementById("collarOverSway").addEventListener("input", (event) => {
+      highlightSelectedLayer("collarOver");
+      const val = Number(event.target.value);
+      state.swayConfig.collarOverSway = val / 100;
+      document.getElementById("collarOverSwayValue").textContent = `${val}%`;
+    });
+
+    document.getElementById("bodySway").addEventListener("input", (event) => {
+      highlightSelectedLayer("body");
+      const val = Number(event.target.value);
+      state.swayConfig.bodySway = val / 100;
+      document.getElementById("bodySwayValue").textContent = `${val}%`;
+    });
+
     function exportPresetJson() {
       const payload = {
-        version: 14,
+        version: 17,
         exportedAt: new Date().toISOString(),
         gazeSensitivity: state.gazeSensitivity,
         micThreshold: state.micThreshold,
@@ -2362,7 +2628,8 @@
         art: state.art,
         directionalHead: state.directionalHead,
         directionalBlink: state.directionalBlink,
-        mouthTurn: state.mouthTurn
+        mouthTurn: state.mouthTurn,
+        swayConfig: state.swayConfig
       };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
@@ -2446,6 +2713,17 @@
         }
       }
       state.mouthTurn = nextMouthTurn;
+
+      const nextSway = structuredClone(DEFAULT_SWAY_CONFIG);
+      if (data.swayConfig && typeof data.swayConfig === "object") {
+        if (typeof data.swayConfig.collarOverSway === "number" && Number.isFinite(data.swayConfig.collarOverSway)) {
+          nextSway.collarOverSway = Math.max(0, Math.min(2.5, data.swayConfig.collarOverSway));
+        }
+        if (typeof data.swayConfig.bodySway === "number" && Number.isFinite(data.swayConfig.bodySway)) {
+          nextSway.bodySway = Math.max(0, Math.min(1.0, data.swayConfig.bodySway));
+        }
+      }
+      state.swayConfig = nextSway;
 
       if (Array.isArray(data.layerOrder)) {
         const valid = data.layerOrder.filter((l) => ASSET_GROUPS.includes(l));
@@ -2566,6 +2844,7 @@
       state.directionalHead = structuredClone(DEFAULT_DIRECTIONAL_HEAD);
       state.directionalBlink = structuredClone(DEFAULT_DIRECTIONAL_BLINK);
       state.mouthTurn = structuredClone(DEFAULT_MOUTH_TURN);
+      state.swayConfig = structuredClone(DEFAULT_SWAY_CONFIG);
       state.layerOrder = [...DEFAULT_LAYER_ORDER];
       state.blinkMode = "hybrid";
       state.blinkSensitivity = DEFAULT_BLINK_SENSITIVITY;
