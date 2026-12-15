@@ -1,0 +1,164 @@
+{
+  "version": 17,
+  "exportedAt": "2026-12-15T06:11:50.841Z",
+  "gazeSensitivity": 1,
+  "micThreshold": 0.58,
+  "blinkMode": "hybrid",
+  "blinkSensitivity": 1,
+  "layerOrder": [
+    "earLeft",
+    "hairBack",
+    "collarBack",
+    "earRight",
+    "head",
+    "mouth",
+    "hairTop",
+    "eyes",
+    "blink",
+    "hat",
+    "body",
+    "collarOver"
+  ],
+  "baseline": {
+    "x": 0,
+    "y": 0,
+    "noseYaw": null
+  },
+  "art": {
+    "collarBack": {
+      "scale": 0.76,
+      "width": 1.2,
+      "height": 1,
+      "x": 5,
+      "y": -2.981518252634822,
+      "flipX": false
+    },
+    "body": {
+      "scale": 1.34,
+      "width": 1.2,
+      "height": 1,
+      "x": -0.6789977923998549,
+      "y": 35.59676187566825,
+      "flipX": false
+    },
+    "collarOver": {
+      "scale": 0.82,
+      "width": 1.05,
+      "height": 0.83,
+      "x": -2.83773067278222,
+      "y": -6.207423247288823,
+      "flipX": false
+    },
+    "head": {
+      "scale": 0.93,
+      "width": 1,
+      "height": 1,
+      "x": 0,
+      "y": 0,
+      "flipX": false
+    },
+    "earLeft": {
+      "scale": 0.46,
+      "width": 1.46,
+      "height": 1,
+      "x": 60,
+      "y": -9,
+      "flipX": false
+    },
+    "earRight": {
+      "scale": 0.39,
+      "width": 1.46,
+      "height": 1,
+      "x": -60.41874902995497,
+      "y": -1.8343538893058964,
+      "flipX": false
+    },
+    "eyes": {
+      "scale": 1.89,
+      "width": 0.93,
+      "height": 1,
+      "x": -2,
+      "y": -7,
+      "flipX": false
+    },
+    "blink": {
+      "scale": 1.89,
+      "width": 1.4,
+      "height": 1,
+      "x": -2,
+      "y": -7,
+      "flipX": false
+    },
+    "mouth": {
+      "scale": 0.39,
+      "width": 1.37,
+      "height": 1,
+      "x": 0,
+      "y": 36,
+      "flipX": false
+    },
+    "hairBack": {
+      "scale": 1,
+      "width": 1,
+      "height": 1,
+      "x": 0,
+      "y": 0,
+      "flipX": false
+    },
+    "hairTop": {
+      "scale": 0.76,
+      "width": 1.42,
+      "height": 1,
+      "x": 2.6113980753155914,
+      "y": -33.612952497327065,
+      "flipX": false
+    },
+    "hat": {
+      "scale": 0.91,
+      "width": 1.44,
+      "height": 1,
+      "x": -2.263325974666196,
+      "y": 40.971437299526485,
+      "flipX": true
+    }
+  },
+  "directionalHead": {
+    "left": {
+      "scale": 1.6,
+      "width": 1.31,
+      "height": 1,
+      "x": -9,
+      "y": -1
+    },
+    "right": {
+      "scale": 1.47,
+      "width": 1.11,
+      "height": 1,
+      "x": 0.18933922026707029,
+      "y": 9.387047502672972
+    }
+  },
+  "directionalBlink": {
+    "left": {
+      "scale": 1.01,
+      "width": 1,
+      "height": 1,
+      "x": 0,
+      "y": 0
+    },
+    "right": {
+      "scale": 1,
+      "width": 1,
+      "height": 1,
+      "x": 0,
+      "y": 17
+    }
+  },
+  "mouthTurn": {
+    "turnX": 1
+  },
+  "swayConfig": {
+    "collarOverSway": 1.45,
+    "bodySway": 0.2
+  }
+}
