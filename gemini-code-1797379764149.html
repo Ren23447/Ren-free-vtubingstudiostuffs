@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VTuber Overlay</title>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/face_mesh.js" crossorigin="anonymous"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+    }
+
+    .stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      background: transparent;
+      overflow: hidden;
+    }
+
+    video,
+    canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+    }
+
+    video {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    canvas {
+      background: transparent;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage" class="stage">
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="overlay"></canvas>
+  </div>
+
+  <script>
+    const SPRITE_URLS = {
+      eyesForward: "https://raw.githubusercontent.com/Ren23447/Ren-free-vtubingstudiostuffs/main/EyesLookF.png",
+      eyesRight:   "https://raw.githubusercontent.com/Ren23447/Ren-free-vtubingstudiostuffs/main/EyesLookR.png",
+      eyesLeft:    "https://raw.githubusercontent.com/Ren23447/Ren-free-vtubingstudiostuffs/main/EyeslookL2.png",
+      blinkForward:"https://raw.githubusercontent.com/Ren23447/Ren-free-vtubingstudiostuffs/main/eyesBF.png",
+      blinkLeft:   "https://raw.githubusercontent.com/Ren23447/Ren-free-vtubingstudiostuffs/main/eyesBL.png",
+      blinkRight:  "https://raw.githubusercontent.com/Ren23447/Ren-free-vtubingstudiostuffs/main/eyesBR.png",
+      headBase:    "https://raw.githubusercontent.com/Ren23447/Ren-free-vtubingstudiostuffs/main/HeadBase2.png",
+      headLeft:    "https://raw.githubusercontent.com/Ren23447/Ren-free-vtubingstudiostuffs/main/headleft.png",
+      headRight:   "https://raw.githubusercontent.com/Ren23447/Ren-free-vtubingstudiostuffs/main/headright.png",
+      earLeft:     "https://raw.githubusercontent.com/Ren23447/Ren-free-vtubingstudiostuffs/main/EarR2.png",
+      earRight:    "https://raw.githubusercontent.com/Ren23447/Ren-free-vtubingstudiostuffs/main/EarL2.png",
+      hairBack:    "https://raw.githubusercontent.com/Ren23447/Ren-free-vtubingstudiostuffs/main/HairBL2.png",
+      hairTop:     "https://raw.githubusercontent.com/Ren23447/Ren-free-vtubingstudiostuffs/main/HairLT2.png",
+      mouthClosed: "https://raw.githubusercontent.com/Ren23447/Ren-free-vtubingstudiostuffs/main/MouthC2.png",
+      mouthOpen:   "https://raw.githubusercontent.com/Ren23447/Ren-free-vtubingstudiostuffs/main/MouthO2.png",
+      horns:       "https://raw.githubusercontent.com/Ren23447/Ren-free-vtubingstudiostuffs/main/Horns2.png",
+      hat:         "https://raw.githubusercontent.com/Ren23447/Ren-free-vtubingstudiostuffs/main/Hat.png",
+      collarBack:  "https://raw.githubusercontent.com/Ren23447/Ren-free-vtubingstudiostuffs/main/colarB2.png",
+      collarOver:  "https://raw.githubusercontent.com/Ren23447/Ren-free-vtubingstudiostuffs/main/colarOverL1.png",
+      body:        "https://raw.githubusercontent.com/Ren23447/Ren-free-vtubingstudiostuffs/main/body3.png"
+    };
+
+    const DEFAULT_PRESET = {
+      art: {
+        collarBack: {
+          scale: 0.76,
+          width: 1.2,
+          height: 1,
+          x: 5,
+          y: -2.981518252634822,
+          flipX: false
+        },
+        body: {
+          scale: 1.34,
+          width: 1.2,
+          height: 1,
+          x: -0.6789977923998549,
+          y: 35.59676187566825,
+          flipX: false
+        },
+        collarOver: {
+          scale: 0.82,
+          width: 1.05,
+          height: 0.83,
+          x: -2.83773067278222,
+          y: -6.207423247288823,
+          flipX: false
+        },
+        head: {
+          scale: 0.93,
+          width: 1,
+          height: 1,
+          x: 0,
+          y: 0,
+          flipX: false
+        },
+        earLeft: {
+          scale: 0.46,
+          width: 1.46,
+          height: 1,
+          x: 60,
+          y: -9,
+          flipX: false
+        },
+        earRight: {
+          scale: 0.39,
+          width: 1.46,
+          height: 1,
+          x: -60.41874902995497,
+          y: -1.8343538893058964,
+          flipX: false
+        },
+        eyes: {
+          scale: 1.89,
+          width: 0.93,
+          height: 1,
+          x: -2,
+          y: -7,
+          flipX: false
+        },
+        blink: {
+          scale: 1.89,
+          width: 1.4,
+          height: 1,
+          x: -2,
+          y: -7,
+          flipX: false
+        },
+        mouth: {
+          scale: 0.39,
+          width: 1.37,
+          height: 1,
+          x: 0,
+          y: 36,
+          flipX: false
+        },
+        hairBack: {
+          scale: 1,
+          width: 1,
+          height: 1,
+          x: 0,
+          y: 0,
+          flipX: false
+        },
+        hairTop: {
+          scale: 0.76,
+          width: 1.42,
+          height: 1,
+          x: 2.036993377199507,
+          y: -26.75790438368717,
+          flipX: false
+        },
+        horns: {
+          scale: 1.19,
+          width: 1.14,
+          height: 0.87,
+          x: 6.5,
+          y: 24,
+          flipX: false
+        },
+        hat: {
+          scale: 0.91,
+          width: 1.44,
+          height: 1,
+          x: -2.263325974666196,
+          y: 40.971437299526485,
+          flipX: true
+        }
+      },
+      directionalHead: {
+        left: {
+          scale: 1.6,
+          width: 1.31,
+          height: 1,
+          x: -9,
+          y: -1
+        },
+        right: {
+          scale: 1.47,
+          width: 1.11,
+          height: 1,
+          x: 0.18933922026707029,
+          y: 9.387047502672972
+        }
+      },
+      directionalBlink: {
+        left: {
+          scale: 1.01,
+          width: 1,
+          height: 1,
+          x: 0,
+          y: 0
+        },
+        right: {
+          scale: 1,
+          width: 1,
+          height: 1,
+          x: 0,
+          y: 17
+        }
+      },
+      layerOrder: [
+        "earLeft",
+        "hairBack",
+        "collarBack",
+        "earRight",
+        "head",
+        "mouth",
+        "hairTop",
+        "eyes",
+        "blink",
+        "hat",
+        "body",
+        "collarOver",
+        "horns"
+      ],
+      gazeSensitivity: 1,
+      blinkSensitivity: 1,
+      micThreshold: 0.24
+    };
+
+    const video = document.getElementById("video");
+    const overlay = document.getElementById("overlay");
+    const ctx = overlay.getContext("2d", { alpha: true });
+
+    const state = {
+      running: false,
+      processing: false,
+      frameRequest: 0,
+      lastVideoTime: -1,
+      stream: null,
+      micStream: null,
+      audioCtx: null,
+      analyser: null,
+      micDataArray: null,
+      micLevel: 0,
+      mouthOpen: false,
+      micThreshold: DEFAULT_PRESET.micThreshold,
+      tracker: null,
+      sprites: {},
+      headAutoScaleMultipliers: { headBase: 1, headLeft: 1, headRight: 1 },
+      spritesLoaded: false,
+      latest: null,
+      baseline: { x: 0, y: 0, noseYaw: null },
+      filtered: { x: 0, y: 0, noseYaw: 0 },
+      gazeSamples: [],
+      directionCandidate: null,
+      directionCandidateFrames: 0,
+      horizontalDirection: "forward",
+      filteredNose: null,
+      smoothedDistanceScale: 1.0,
+      hairMotion: { x: 0, y: 0, rotation: 0, vx: 0, vy: 0, rotationVelocity: 0 },
+      earMotion: { x: 0, vx: 0, y: 0, vy: 0, tilt: 0, tiltVel: 0, phase: 0 },
+      hatMotion: { x: 0, vx: 0, tilt: 0, tiltVel: 0 },
+      collarMotion: { x: 0, vx: 0, tilt: 0, tiltVel: 0 },
+      collarOverMotion: { x: 0, vx: 0, tilt: 0, tiltVel: 0 },
+      bodyMotion: { x: 0, vx: 0, tilt: 0, tiltVel: 0 },
+      hairHeadVelocity: { x: 0, y: 0 },
+      previousHairHeadVelocity: { x: 0, y: 0 },
+      previousHairAnchor: null,
+      lastHairMotionTime: 0,
+      blinkSensitivity: DEFAULT_PRESET.blinkSensitivity,
+      cameraBlinkActive: false,
+      autoBlinkUntil: 0,
+      nextAutoBlinkAt: performance.now() + 3600,
+      pendingDoubleBlink: false,
+      isBlinking: false,
+      art: structuredClone(DEFAULT_PRESET.art),
+      directionalHead: structuredClone(DEFAULT_PRESET.directionalHead),
+      directionalBlink: structuredClone(DEFAULT_PRESET.directionalBlink),
+      layerOrder: [...DEFAULT_PRESET.layerOrder],
+      gazeSensitivity: DEFAULT_PRESET.gazeSensitivity
+    };
+
+    function scheduleNextNaturalBlink(now, isFollowUpDouble = false) {
+      if (isFollowUpDouble) {
+        state.nextAutoBlinkAt = now + 150;
+      } else {
+        state.nextAutoBlinkAt = now + 3400 + Math.random() * 3200;
+        state.pendingDoubleBlink = Math.random() < 0.16;
+      }
+    }
+
+    function updateBlinkState(now = performance.now(), hasCameraFace = false) {
+      if (now >= state.nextAutoBlinkAt) {
+        state.autoBlinkUntil = now + 125 + Math.random() * 55;
+        if (state.pendingDoubleBlink) {
+          state.pendingDoubleBlink = false;
+          scheduleNextNaturalBlink(now, true);
+        } else {
+          scheduleNextNaturalBlink(now, false);
+        }
+      }
+      const autoBlinking = now < state.autoBlinkUntil;
+      const camBlinking = hasCameraFace && state.cameraBlinkActive;
+      state.isBlinking = Boolean(autoBlinking || camBlinking);
+      return state.isBlinking;
+    }
+
+    function detectCameraBlink(landmarks) {
+      const lTop = landmarks[386], lBot = landmarks[374], lOut = landmarks[263], lIn = landmarks[362];
+      const rTop = landmarks[159], rBot = landmarks[145], rOut = landmarks[33], rIn = landmarks[133];
+      if (!lTop || !lBot || !lOut || !lIn || !rTop || !rBot || !rOut || !rIn) {
+        state.cameraBlinkActive = false;
+        return;
+      }
+      const lRatio = Math.hypot(lTop.x - lBot.x, lTop.y - lBot.y) / Math.max(1e-4, Math.hypot(lOut.x - lIn.x, lOut.y - lIn.y));
+      const rRatio = Math.hypot(rTop.x - rBot.x, rTop.y - rBot.y) / Math.max(1e-4, Math.hypot(rOut.x - rIn.x, rOut.y - rIn.y));
+      const avgRatio = (lRatio + rRatio) / 2;
+      if (!state.cameraBlinkActive && avgRatio < 0.145 * state.blinkSensitivity) {
+        state.cameraBlinkActive = true;
+      } else if (state.cameraBlinkActive && avgRatio > 0.185 * state.blinkSensitivity) {
+        state.cameraBlinkActive = false;
+      }
+    }
+
+    function resetTrackingState() {
+      const now = performance.now();
+      state.latest = null;
+      state.baseline = { x: 0, y: 0, noseYaw: null };
+      state.filtered = { x: 0, y: 0, noseYaw: 0 };
+      state.gazeSamples = [];
+      state.directionCandidate = null;
+      state.directionCandidateFrames = 0;
+      state.horizontalDirection = "forward";
+      state.filteredNose = null;
+      state.smoothedDistanceScale = 1.0;
+      state.hairMotion = { x: 0, y: 0, rotation: 0, vx: 0, vy: 0, rotationVelocity: 0 };
+      state.earMotion = { x: 0, vx: 0, y: 0, vy: 0, tilt: 0, tiltVel: 0, phase: 0 };
+      state.hatMotion = { x: 0, vx: 0, tilt: 0, tiltVel: 0 };
+      state.collarMotion = { x: 0, vx: 0, tilt: 0, tiltVel: 0 };
+      state.collarOverMotion = { x: 0, vx: 0, tilt: 0, tiltVel: 0 };
+      state.bodyMotion = { x: 0, vx: 0, tilt: 0, tiltVel: 0 };
+      state.hairHeadVelocity = { x: 0, y: 0 };
+      state.previousHairHeadVelocity = { x: 0, y: 0 };
+      state.previousHairAnchor = null;
+      state.lastHairMotionTime = 0;
+      state.cameraBlinkActive = false;
+      state.autoBlinkUntil = 0;
+      state.isBlinking = false;
+      scheduleNextNaturalBlink(now, false);
+    }
+
+    function loadSingleImage(url) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = url;
+      });
+    }
+
+    function computeHeadAutoScaleMultipliers(sprites) {
+      const base = sprites.headBase;
+      const mults = { headBase: 1, headLeft: 1, headRight: 1 };
+      if (!base || !base.naturalWidth || !base.naturalHeight) return mults;
+      const baseArea = Math.sqrt(base.naturalWidth * base.naturalHeight);
+      for (const key of ["headLeft", "headRight"]) {
+        const img = sprites[key];
+        if (img && img.naturalWidth && img.naturalHeight) {
+          const area = Math.sqrt(img.naturalWidth * img.naturalHeight);
+          mults[key] = Math.max(0.65, Math.min(1.4, baseArea / Math.max(1, area)));
+        }
+      }
+      return mults;
+    }
+
+    async function loadSprites() {
+      if (state.spritesLoaded) return state.sprites;
+      const entries = await Promise.all(
+        Object.entries(SPRITE_URLS).map(async ([key, url]) => [key, await loadSingleImage(url)])
+      );
+      state.sprites = Object.fromEntries(entries);
+      state.headAutoScaleMultipliers = computeHeadAutoScaleMultipliers(state.sprites);
+      state.spritesLoaded = true;
+      return state.sprites;
+    }
+
+    async function startMicrophone() {
+      if (!navigator.mediaDevices?.getUserMedia || typeof AudioContext === "undefined") return;
+      try {
+        state.micStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          video: false
+        });
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        state.audioCtx = new AudioCtx();
+        if (state.audioCtx.state === "suspended") {
+          await state.audioCtx.resume().catch(() => {});
+        }
+        const source = state.audioCtx.createMediaStreamSource(state.micStream);
+        state.analyser = state.audioCtx.createAnalyser();
+        state.analyser.fftSize = 512;
+        state.analyser.smoothingTimeConstant = 0.72;
+        source.connect(state.analyser);
+        state.micDataArray = new Uint8Array(state.analyser.frequencyBinCount);
+      } catch {}
+    }
+
+    function unlockAudioOnGesture() {
+      if (state.audioCtx && state.audioCtx.state === "suspended") {
+        state.audioCtx.resume().catch(() => {});
+      }
+    }
+
+    function stopMicrophone() {
+      state.micStream?.getTracks().forEach((track) => track.stop());
+      state.micStream = null;
+      state.audioCtx?.close().catch(() => {});
+      state.audioCtx = null;
+      state.analyser = null;
+      state.micDataArray = null;
+      state.micLevel = 0;
+      state.mouthOpen = false;
+    }
+
+    function updateMicVolume() {
+      if (!state.analyser || !state.micDataArray) {
+        state.micLevel = 0;
+        state.mouthOpen = false;
+        return;
+      }
+      state.analyser.getByteFrequencyData(state.micDataArray);
+      let sum = 0;
+      for (let i = 0; i < state.micDataArray.length; i++) sum += state.micDataArray[i] / 255;
+      const boosted = Math.min(1, (sum / state.micDataArray.length) * 2.4);
+      state.micLevel = state.micLevel * 0.45 + boosted * 0.55;
+      if (!state.mouthOpen && state.micLevel >= state.micThreshold) state.mouthOpen = true;
+      else if (state.mouthOpen && state.micLevel < state.micThreshold * 0.82) state.mouthOpen = false;
+    }
+
+    function smoothPoint(prev, next, alpha = 0.5) {
+      if (!next) return prev;
+      if (!prev) return { x: next.x, y: next.y };
+      return { x: prev.x + (next.x - prev.x) * alpha, y: prev.y + (next.y - prev.y) * alpha };
+    }
+
+    function measureEye(landmarks, irisIndices, cornerIndices, lidIndices) {
+      const irisPts = irisIndices.map((idx) => landmarks[idx]).filter(Boolean);
+      const c0 = landmarks[cornerIndices[0]], c1 = landmarks[cornerIndices[1]];
+      const topLid = landmarks[lidIndices[0]], bottomLid = landmarks[lidIndices[1]];
+      const iris = irisPts.reduce((acc, p) => ({ x: acc.x + p.x / irisPts.length, y: acc.y + p.y / irisPts.length }), { x: 0, y: 0 });
+      const minX = Math.min(c0.x, c1.x), maxX = Math.max(c0.x, c1.x);
+      const normX = ((iris.x - minX) / Math.max(1e-4, maxX - minX) - 0.5) * 2;
+      const minY = Math.min(topLid.y, bottomLid.y), maxY = Math.max(topLid.y, bottomLid.y);
+      const normY = ((iris.y - minY) / Math.max(1e-4, maxY - minY) - 0.5) * 2;
+      return { x: normX, y: normY };
+    }
+
+    function measureHeadTurn(landmarks) {
+      const nose = landmarks[1], leftCheek = landmarks[234], rightCheek = landmarks[454];
+      if (!nose || !leftCheek || !rightCheek) return 0;
+      const midX = (leftCheek.x + rightCheek.x) / 2;
+      return ((nose.x - midX) / Math.max(1e-4, Math.abs(rightCheek.x - leftCheek.x))) * 2;
+    }
+
+    function updateDistanceStabilizer(landmarks, dt) {
+      const leftCheek = landmarks[234], rightCheek = landmarks[454];
+      if (!leftCheek || !rightCheek) return state.smoothedDistanceScale;
+      const rawFaceW = Math.max(0.06, Math.abs(rightCheek.x - leftCheek.x));
+      const dampedTarget = Math.max(0.78, Math.min(1.32, 1 + (0.24 / rawFaceW - 1) * 0.32));
+      state.smoothedDistanceScale += (dampedTarget - state.smoothedDistanceScale) * (1 - Math.exp(-dt * 8));
+      return state.smoothedDistanceScale;
+    }
+
+    function updateGaze(rawX, rawY, headTurn) {
+      const now = performance.now();
+      const leftBoost = rawX < 0 ? 1.25 : 1.0;
+      const relX = (rawX * 0.72 * leftBoost + headTurn * 0.28) * state.gazeSensitivity - state.baseline.x;
+      const relY = rawY * state.gazeSensitivity - state.baseline.y;
+
+      state.gazeSamples.push({ x: relX, y: relY, t: now });
+      state.gazeSamples = state.gazeSamples.filter((s) => now - s.t <= 140);
+      const avg = state.gazeSamples.reduce((acc, s) => ({ x: acc.x + s.x / state.gazeSamples.length, y: acc.y + s.y / state.gazeSamples.length }), { x: 0, y: 0 });
+
+      state.filtered.x += (avg.x - state.filtered.x) * 0.45;
+      state.filtered.y += (avg.y - state.filtered.y) * 0.42;
+      state.filtered.noseYaw = headTurn;
+
+      const clampedX = Math.max(-1, Math.min(1, state.filtered.x));
+      const clampedY = Math.max(-1, Math.min(1, state.filtered.y));
+
+      let desired = state.horizontalDirection;
+      if (state.horizontalDirection === "forward") {
+        if (clampedX <= -0.13) desired = "left";
+        else if (clampedX >= 0.2) desired = "right";
+      } else if (state.horizontalDirection === "left") {
+        if (clampedX > -0.07) desired = clampedX >= 0.2 ? "right" : "forward";
+      } else if (state.horizontalDirection === "right") {
+        if (clampedX < 0.12) desired = clampedX <= -0.13 ? "left" : "forward";
+      }
+
+      if (desired === state.directionCandidate) state.directionCandidateFrames += 1;
+      else {
+        state.directionCandidate = desired;
+        state.directionCandidateFrames = 1;
+      }
+      if (state.directionCandidateFrames >= 2) state.horizontalDirection = desired;
+
+      return { x: clampedX, y: clampedY };
+    }
+
+    function updateHairAndEarMotion(landmarks, nosePoint) {
+      const now = performance.now();
+      const rawDt = state.lastHairMotionTime ? (now - state.lastHairMotionTime) / 1000 : 1 / 60;
+      const dt = Math.max(1 / 120, Math.min(0.05, rawDt));
+      state.lastHairMotionTime = now;
+
+      updateDistanceStabilizer(landmarks, dt);
+      if (!nosePoint) return;
+
+      if (!state.previousHairAnchor) {
+        state.previousHairAnchor = { x: nosePoint.x, y: nosePoint.y };
+        return;
+      }
+
+      const instVx = (nosePoint.x - state.previousHairAnchor.x) / dt;
+      const instVy = (nosePoint.y - state.previousHairAnchor.y) / dt;
+      state.previousHairAnchor = { x: nosePoint.x, y: nosePoint.y };
+
+      state.hairHeadVelocity.x = state.hairHeadVelocity.x * 0.45 + instVx * 0.55;
+      state.hairHeadVelocity.y = state.hairHeadVelocity.y * 0.45 + instVy * 0.55;
+
+      const accelX = (state.hairHeadVelocity.x - state.previousHairHeadVelocity.x) / dt;
+      const accelY = (state.hairHeadVelocity.y - state.previousHairHeadVelocity.y) / dt;
+      state.previousHairHeadVelocity = { ...state.hairHeadVelocity };
+
+      const targetX = Math.max(-0.085, Math.min(0.085, -state.hairHeadVelocity.x * 0.024 - accelX * 0.0012));
+      const targetY = Math.max(-0.065, Math.min(0.065, -state.hairHeadVelocity.y * 0.020 - accelY * 0.0009 + Math.abs(state.hairHeadVelocity.x) * 0.004));
+      const targetRot = Math.max(-0.55, Math.min(0.55, -state.hairHeadVelocity.x * 0.16 - accelX * 0.0075));
+
+      state.hairMotion.vx += ((targetX - state.hairMotion.x) * 68 - state.hairMotion.vx * 7.5) * dt;
+      state.hairMotion.vy += ((targetY - state.hairMotion.y) * 68 - state.hairMotion.vy * 7.5) * dt;
+      state.hairMotion.rotationVelocity += ((targetRot - state.hairMotion.rotation) * 68 - state.hairMotion.rotationVelocity * 7.5) * dt;
+      state.hairMotion.x += state.hairMotion.vx * dt;
+      state.hairMotion.y += state.hairMotion.vy * dt;
+      state.hairMotion.rotation += state.hairMotion.rotationVelocity * dt;
+
+      const vSpeed = Math.abs(state.hairHeadVelocity.y);
+      state.earMotion.phase += dt * (5 + Math.min(16, vSpeed * 12));
+      const bounceFlutterY = Math.sin(state.earMotion.phase) * Math.min(0.014, vSpeed * 0.018);
+      const targetEarY = Math.max(-0.065, Math.min(0.065, -state.hairHeadVelocity.y * 0.048 - accelY * 0.0024 + bounceFlutterY));
+      const targetEarX = Math.max(-0.012, Math.min(0.012, -state.hairHeadVelocity.x * 0.0045 - accelX * 0.0002));
+      const targetEarTilt = Math.max(-0.28, Math.min(0.28, -state.hairHeadVelocity.y * 0.13 - accelY * 0.0055 - state.hairHeadVelocity.x * 0.018));
+
+      state.earMotion.vy += ((targetEarY - state.earMotion.y) * 78 - state.earMotion.vy * 6.2) * dt;
+      state.earMotion.vx += ((targetEarX - state.earMotion.x) * 78 - state.earMotion.vx * 6.2) * dt;
+      state.earMotion.tiltVel += ((targetEarTilt - state.earMotion.tilt) * 78 - state.earMotion.tiltVel * 6.2) * dt;
+      state.earMotion.y += state.earMotion.vy * dt;
+      state.earMotion.x += state.earMotion.vx * dt;
+      state.earMotion.tilt += state.earMotion.tiltVel * dt;
+
+      const targetHatX = Math.max(-0.022, Math.min(0.022, -state.hairHeadVelocity.x * 0.011 - accelX * 0.0005));
+      const targetHatTilt = Math.max(-0.14, Math.min(0.14, -state.hairHeadVelocity.x * 0.065 - accelX * 0.0028));
+      state.hatMotion.vx += ((targetHatX - state.hatMotion.x) * 72 - state.hatMotion.vx * 7.2) * dt;
+      state.hatMotion.tiltVel += ((targetHatTilt - state.hatMotion.tilt) * 72 - state.hatMotion.tiltVel * 7.2) * dt;
+      state.hatMotion.x += state.hatMotion.vx * dt;
+      state.hatMotion.tilt += state.hatMotion.tiltVel * dt;
+
+      const targetCollarX = Math.max(-0.018, Math.min(0.018, -state.hairHeadVelocity.x * 0.009 - accelX * 0.0004));
+      const targetCollarTilt = Math.max(-0.09, Math.min(0.09, -state.hairHeadVelocity.x * 0.042 - accelX * 0.0018));
+      state.collarMotion.vx += ((targetCollarX - state.collarMotion.x) * 62 - state.collarMotion.vx * 7.8) * dt;
+      state.collarMotion.tiltVel += ((targetCollarTilt - state.collarMotion.tilt) * 62 - state.collarMotion.tiltVel * 7.8) * dt;
+      state.collarMotion.x += state.collarMotion.vx * dt;
+      state.collarMotion.tilt += state.collarMotion.tiltVel * dt;
+
+      const targetOverX = Math.max(-0.036, Math.min(0.036, (-state.hairHeadVelocity.x * 0.014 - accelX * 0.00065) * 1.45));
+      const targetOverTilt = Math.max(-0.19, Math.min(0.19, (-state.hairHeadVelocity.x * 0.068 - accelX * 0.0029) * 1.45));
+      state.collarOverMotion.vx += ((targetOverX - state.collarOverMotion.x) * 62 - state.collarOverMotion.vx * 6.8) * dt;
+      state.collarOverMotion.tiltVel += ((targetOverTilt - state.collarOverMotion.tilt) * 62 - state.collarOverMotion.tiltVel * 6.8) * dt;
+      state.collarOverMotion.x += state.collarOverMotion.vx * dt;
+      state.collarOverMotion.tilt += state.collarOverMotion.tiltVel * dt;
+
+      const targetBodyX = Math.max(-0.012, Math.min(0.012, (-state.hairHeadVelocity.x * 0.006 - accelX * 0.00025) * 0.2));
+      const targetBodyTilt = Math.max(-0.05, Math.min(0.05, (-state.hairHeadVelocity.x * 0.025 - accelX * 0.001) * 0.2));
+      state.bodyMotion.vx += ((targetBodyX - state.bodyMotion.x) * 70 - state.bodyMotion.vx * 8.5) * dt;
+      state.bodyMotion.tiltVel += ((targetBodyTilt - state.bodyMotion.tilt) * 70 - state.bodyMotion.tiltVel * 8.5) * dt;
+      state.bodyMotion.x += state.bodyMotion.vx * dt;
+      state.bodyMotion.tilt += state.bodyMotion.tiltVel * dt;
+    }
+
+    function getAssetBox(landmarks, nosePoint, artConfig, widthMult = 2.15, heightMult = 2.05, yBias = -0.03, extraScale = 1) {
+      const leftEar = landmarks ? landmarks[234] : { x: 0.41 };
+      const rightEar = landmarks ? landmarks[454] : { x: 0.59 };
+      const topHead = landmarks ? landmarks[10] : { y: 0.22 };
+      const chin = landmarks ? landmarks[152] : { y: 0.66 };
+      const centerX = nosePoint ? nosePoint.x : 0.5;
+      const centerY = nosePoint ? nosePoint.y + yBias : 0.44;
+      const faceW = Math.max(0.08, Math.abs(rightEar.x - leftEar.x));
+      const faceH = Math.max(0.10, Math.abs(chin.y - topHead.y));
+      const distFactor = state.smoothedDistanceScale;
+      const effectiveScale = artConfig.scale * extraScale;
+      return {
+        x: (centerX + artConfig.x * 0.006) * overlay.width,
+        y: (centerY + artConfig.y * 0.006) * overlay.height,
+        w: faceW * overlay.width * widthMult * effectiveScale * (artConfig.width ?? 1) * distFactor,
+        h: faceH * overlay.height * heightMult * effectiveScale * (artConfig.height ?? 1) * distFactor
+      };
+    }
+
+    function drawSpriteCentered(img, box, motionScale = 1, extraOffsetX = 0, extraOffsetY = 0, extraRot = 0, flipX = false) {
+      if (!img) return;
+      ctx.save();
+      ctx.translate(box.x + state.hairMotion.x * overlay.width * motionScale + extraOffsetX, box.y + state.hairMotion.y * overlay.height * motionScale + extraOffsetY);
+      ctx.rotate(state.hairMotion.rotation * motionScale + extraRot);
+      if (flipX) ctx.scale(-1, 1);
+      ctx.drawImage(img, -box.w / 2, -box.h / 2, box.w, box.h);
+      ctx.restore();
+    }
+
+    function drawTopHairFromCrown(img, box, motionScale = 1, flipX = false) {
+      if (!img) return;
+      ctx.save();
+      ctx.translate(box.x + state.hairMotion.x * overlay.width * motionScale, box.y - box.h / 2 + state.hairMotion.y * overlay.height * motionScale);
+      ctx.rotate(state.hairMotion.rotation * motionScale);
+      if (flipX) ctx.scale(-1, 1);
+      ctx.drawImage(img, -box.w / 2, 0, box.w, box.h);
+      ctx.restore();
+    }
+
+    function drawCollarBack(landmarks, nosePoint) {
+      if (!state.sprites.collarBack) return;
+      const headBox = getAssetBox(landmarks, nosePoint, state.art.head, 2.15, 2.05, -0.03);
+      const cfg = state.art.collarBack;
+      const distFactor = state.smoothedDistanceScale;
+      const w = headBox.w * cfg.scale * (cfg.width ?? 1);
+      const h = headBox.h * cfg.scale * 0.55 * (cfg.height ?? 1);
+      const x = headBox.x + (cfg.x / 100) * headBox.w * 0.65 * distFactor + state.collarMotion.x * overlay.width;
+      const y = headBox.y + headBox.h * 0.42 + (cfg.y / 100) * headBox.h * 0.65 * distFactor;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(state.collarMotion.tilt);
+      if (cfg.flipX) ctx.scale(-1, 1);
+      ctx.drawImage(state.sprites.collarBack, -w / 2, -h / 2, w, h);
+      ctx.restore();
+    }
+
+    function drawBody(landmarks, nosePoint) {
+      if (!state.sprites.body) return;
+      const headBox = getAssetBox(landmarks, nosePoint, state.art.head, 2.15, 2.05, -0.03);
+      const cfg = state.art.body;
+      const distFactor = state.smoothedDistanceScale;
+      const w = headBox.w * cfg.scale * (cfg.width ?? 1);
+      const h = headBox.h * cfg.scale * 0.85 * (cfg.height ?? 1);
+      const x = headBox.x + (cfg.x / 100) * headBox.w * 0.65 * distFactor + state.bodyMotion.x * overlay.width;
+      const y = headBox.y + headBox.h * 0.48 + (cfg.y / 100) * headBox.h * 0.65 * distFactor;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(state.bodyMotion.tilt);
+      if (cfg.flipX) ctx.scale(-1, 1);
+      ctx.drawImage(state.sprites.body, -w / 2, -h / 2, w, h);
+      ctx.restore();
+    }
+
+    function drawCollarOver(landmarks, nosePoint) {
+      if (!state.sprites.collarOver) return;
+      const headBox = getAssetBox(landmarks, nosePoint, state.art.head, 2.15, 2.05, -0.03);
+      const cfg = state.art.collarOver;
+      const distFactor = state.smoothedDistanceScale;
+      const w = headBox.w * cfg.scale * (cfg.width ?? 1);
+      const h = headBox.h * cfg.scale * 0.55 * (cfg.height ?? 1);
+      const x = headBox.x + (cfg.x / 100) * headBox.w * 0.65 * distFactor + state.collarOverMotion.x * overlay.width;
+      const y = headBox.y + headBox.h * 0.42 + (cfg.y / 100) * headBox.h * 0.65 * distFactor;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(state.collarOverMotion.tilt);
+      if (cfg.flipX) ctx.scale(-1, 1);
+      ctx.drawImage(state.sprites.collarOver, -w / 2, -h / 2, w, h);
+      ctx.restore();
+    }
+
+    function drawBackHair(landmarks, nosePoint) {
+      const cfg = state.art.hairBack;
+      drawSpriteCentered(state.sprites.hairBack, getAssetBox(landmarks, nosePoint, cfg, 2.28, 2.18, -0.02), 1.35, 0, 0, 0, Boolean(cfg.flipX));
+    }
+
+    function drawEarsUnderHead(landmarks, nosePoint) {
+      const headBox = getAssetBox(landmarks, nosePoint, state.art.head, 2.15, 2.05, -0.03);
+      const distFactor = state.smoothedDistanceScale;
+      const swayX = Math.max(-headBox.w * 0.05, Math.min(headBox.w * 0.05, state.earMotion.x * overlay.width * 0.8));
+      const swayY = Math.max(-headBox.h * 0.16, Math.min(headBox.h * 0.16, state.earMotion.y * overlay.height * 1.45));
+
+      const leftBox = {
+        x: headBox.x + (state.art.earLeft.x / 100) * headBox.w * 0.65 * distFactor,
+        y: headBox.y + (state.art.earLeft.y / 100) * headBox.h * 0.65 * distFactor,
+        w: headBox.w * state.art.earLeft.scale * (state.art.earLeft.width ?? 1),
+        h: headBox.h * state.art.earLeft.scale * (state.art.earLeft.height ?? 1)
+      };
+      drawSpriteCentered(state.sprites.earLeft, leftBox, 0, swayX, swayY, state.earMotion.tilt, Boolean(state.art.earLeft.flipX));
+
+      const rightBox = {
+        x: headBox.x + (state.art.earRight.x / 100) * headBox.w * 0.65 * distFactor,
+        y: headBox.y + (state.art.earRight.y / 100) * headBox.h * 0.65 * distFactor,
+        w: headBox.w * state.art.earRight.scale * (state.art.earRight.width ?? 1),
+        h: headBox.h * state.art.earRight.scale * (state.art.earRight.height ?? 1)
+      };
+      drawSpriteCentered(state.sprites.earRight, rightBox, 0, swayX, swayY, -state.earMotion.tilt, Boolean(state.art.earRight.flipX));
+    }
+
+    function getActiveHeadConfig() {
+      const baseCfg = state.art.head;
+      if (state.horizontalDirection === "left" && state.sprites.headLeft) {
+        const dir = state.directionalHead.left;
+        return {
+          img: state.sprites.headLeft,
+          cfg: {
+            ...baseCfg,
+            scale: baseCfg.scale * (state.headAutoScaleMultipliers.headLeft ?? 1) * (dir.scale ?? 1),
+            width: (baseCfg.width ?? 1) * (dir.width ?? 1),
+            height: (baseCfg.height ?? 1) * (dir.height ?? 1),
+            x: baseCfg.x + (dir.x ?? 0),
+            y: baseCfg.y + (dir.y ?? 0)
+          }
+        };
+      }
+      if (state.horizontalDirection === "right" && state.sprites.headRight) {
+        const dir = state.directionalHead.right;
+        return {
+          img: state.sprites.headRight,
+          cfg: {
+            ...baseCfg,
+            scale: baseCfg.scale * (state.headAutoScaleMultipliers.headRight ?? 1) * (dir.scale ?? 1),
+            width: (baseCfg.width ?? 1) * (dir.width ?? 1),
+            height: (baseCfg.height ?? 1) * (dir.height ?? 1),
+            x: baseCfg.x + (dir.x ?? 0),
+            y: baseCfg.y + (dir.y ?? 0)
+          }
+        };
+      }
+      return { img: state.sprites.headBase, cfg: baseCfg };
+    }
+
+    function getActiveBlinkConfig() {
+      const baseCfg = state.art.blink;
+      if (state.horizontalDirection === "left") {
+        const dir = state.directionalBlink.left;
+        return {
+          sprite: state.sprites.blinkLeft || state.sprites.blinkForward,
+          cfg: {
+            ...baseCfg,
+            scale: baseCfg.scale * (dir.scale ?? 1),
+            width: (baseCfg.width ?? 1) * (dir.width ?? 1),
+            height: (baseCfg.height ?? 1) * (dir.height ?? 1),
+            x: baseCfg.x + (dir.x ?? 0),
+            y: baseCfg.y + (dir.y ?? 0)
+          }
+        };
+      }
+      if (state.horizontalDirection === "right") {
+        const dir = state.directionalBlink.right;
+        return {
+          sprite: state.sprites.blinkRight || state.sprites.blinkForward,
+          cfg: {
+            ...baseCfg,
+            scale: baseCfg.scale * (dir.scale ?? 1),
+            width: (baseCfg.width ?? 1) * (dir.width ?? 1),
+            height: (baseCfg.height ?? 1) * (dir.height ?? 1),
+            x: baseCfg.x + (dir.x ?? 0),
+            y: baseCfg.y + (dir.y ?? 0)
+          }
+        };
+      }
+      return { sprite: state.sprites.blinkForward, cfg: baseCfg };
+    }
+
+    function drawHeadArtwork(landmarks, nosePoint) {
+      const { img, cfg } = getActiveHeadConfig();
+      if (!img) return;
+      const box = getAssetBox(landmarks, nosePoint, cfg, 2.15, 2.05, -0.03, 1);
+      ctx.save();
+      ctx.translate(box.x, box.y);
+      ctx.rotate(state.hairMotion.rotation * 0.15);
+      if (cfg.flipX) ctx.scale(-1, 1);
+      ctx.drawImage(img, -box.w / 2, -box.h / 2, box.w, box.h);
+      ctx.restore();
+    }
+
+    function drawFrontHair(landmarks, nosePoint) {
+      const cfg = state.art.hairTop;
+      drawTopHairFromCrown(state.sprites.hairTop, getAssetBox(landmarks, nosePoint, cfg, 2.22, 2.12, -0.035), 1.15, Boolean(cfg.flipX));
+    }
+
+    function drawHornsArtwork(landmarks, nosePoint) {
+      if (!state.sprites.horns) return;
+      const headBox = getAssetBox(landmarks, nosePoint, state.art.head, 2.15, 2.05, -0.03);
+      const hairBox = getAssetBox(landmarks, nosePoint, state.art.hairTop, 2.22, 2.12, -0.035);
+      const cfg = state.art.horns;
+      const distFactor = state.smoothedDistanceScale;
+      const w = headBox.w * cfg.scale * (cfg.width ?? 1);
+      const h = headBox.h * cfg.scale * 0.65 * (cfg.height ?? 1);
+      const x = headBox.x + (cfg.x / 100) * headBox.w * 0.65 * distFactor + state.hatMotion.x * overlay.width * 0.85;
+      const y = hairBox.y - hairBox.h / 2 + (cfg.y / 100) * headBox.h * 0.65 * distFactor + state.hairMotion.y * overlay.height * 0.45;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(state.hatMotion.tilt * 0.85);
+      if (cfg.flipX) ctx.scale(-1, 1);
+      ctx.drawImage(state.sprites.horns, -w / 2, -h / 2, w, h);
+      ctx.restore();
+    }
+
+    function drawHatArtwork(landmarks, nosePoint) {
+      if (!state.sprites.hat) return;
+      const headBox = getAssetBox(landmarks, nosePoint, state.art.head, 2.15, 2.05, -0.03);
+      const hairBox = getAssetBox(landmarks, nosePoint, state.art.hairTop, 2.22, 2.12, -0.035);
+      const cfg = state.art.hat;
+      const distFactor = state.smoothedDistanceScale;
+      const w = headBox.w * cfg.scale * (cfg.width ?? 1);
+      const h = headBox.h * cfg.scale * 0.65 * (cfg.height ?? 1);
+      const x = headBox.x + (cfg.x / 100) * headBox.w * 0.65 * distFactor + state.hatMotion.x * overlay.width;
+      const y = hairBox.y - hairBox.h / 2 + (cfg.y / 100) * headBox.h * 0.65 * distFactor + state.hairMotion.y * overlay.height * 0.5;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(state.hatMotion.tilt);
+      if (cfg.flipX) ctx.scale(-1, 1);
+      ctx.drawImage(state.sprites.hat, -w / 2, -h / 2, w, h);
+      ctx.restore();
+    }
+
+    function drawEyeArtwork(gazeX, landmarks, nosePoint) {
+      if (state.isBlinking) return;
+      const leftOuter = landmarks ? landmarks[263] : { x: 0.45 };
+      const rightOuter = landmarks ? landmarks[33] : { x: 0.55 };
+      const topBrow = landmarks ? landmarks[10] : { y: 0.25 };
+      const chin = landmarks ? landmarks[152] : { y: 0.65 };
+
+      const headBox = getAssetBox(landmarks, nosePoint, state.art.head, 2.15, 2.05, -0.03);
+      const eyesCfg = state.art.eyes;
+      const distFactor = state.smoothedDistanceScale;
+      const spanW = Math.max(40, Math.abs(rightOuter.x - leftOuter.x) * overlay.width * 1.45 * eyesCfg.scale * (eyesCfg.width ?? 1) * distFactor);
+      const spanH = Math.max(24, Math.abs(chin.y - topBrow.y) * overlay.height * 0.42 * eyesCfg.scale * (eyesCfg.height ?? 1) * distFactor);
+      const anchoredCenterX = headBox.x + (eyesCfg.x / 100) * headBox.w * 0.5 * distFactor;
+      const anchoredCenterY = headBox.y + (eyesCfg.y / 100) * headBox.h * 0.5 * distFactor;
+      const maxXTravel = Math.max(0, (headBox.w - spanW) * 0.25);
+      const clampedCenterX = Math.max(headBox.x - maxXTravel, Math.min(headBox.x + maxXTravel, anchoredCenterX + gazeX * spanW * 0.14));
+
+      let sprite = state.sprites.eyesForward;
+      if (state.horizontalDirection === "left" && state.sprites.eyesLeft) sprite = state.sprites.eyesLeft;
+      else if (state.horizontalDirection === "right" && state.sprites.eyesRight) sprite = state.sprites.eyesRight;
+      if (!sprite) return;
+
+      ctx.save();
+      ctx.translate(clampedCenterX, anchoredCenterY);
+      ctx.rotate(state.hairMotion.rotation * 0.15);
+      if (eyesCfg.flipX) ctx.scale(-1, 1);
+      ctx.drawImage(sprite, -spanW / 2, -spanH / 2, spanW, spanH);
+      ctx.restore();
+    }
+
+    function drawBlinkArtwork(gazeX, landmarks, nosePoint) {
+      if (!state.isBlinking) return;
+      const leftOuter = landmarks ? landmarks[263] : { x: 0.45 };
+      const rightOuter = landmarks ? landmarks[33] : { x: 0.55 };
+      const topBrow = landmarks ? landmarks[10] : { y: 0.25 };
+      const chin = landmarks ? landmarks[152] : { y: 0.65 };
+
+      const headBox = getAssetBox(landmarks, nosePoint, state.art.head, 2.15, 2.05, -0.03);
+      const { sprite, cfg: blinkCfg } = getActiveBlinkConfig();
+      if (!sprite) return;
+
+      const distFactor = state.smoothedDistanceScale;
+      const spanW = Math.max(40, Math.abs(rightOuter.x - leftOuter.x) * overlay.width * 1.45 * blinkCfg.scale * (blinkCfg.width ?? 1) * distFactor);
+      const spanH = Math.max(24, Math.abs(chin.y - topBrow.y) * overlay.height * 0.42 * blinkCfg.scale * (blinkCfg.height ?? 1) * distFactor);
+      const anchoredCenterX = headBox.x + (blinkCfg.x / 100) * headBox.w * 0.5 * distFactor;
+      const anchoredCenterY = headBox.y + (blinkCfg.y / 100) * headBox.h * 0.5 * distFactor;
+      const maxXTravel = Math.max(0, (headBox.w - spanW) * 0.25);
+      const clampedCenterX = Math.max(headBox.x - maxXTravel, Math.min(headBox.x + maxXTravel, anchoredCenterX + gazeX * spanW * 0.14));
+
+      ctx.save();
+      ctx.translate(clampedCenterX, anchoredCenterY);
+      ctx.rotate(state.hairMotion.rotation * 0.15);
+      if (blinkCfg.flipX) ctx.scale(-1, 1);
+      ctx.drawImage(sprite, -spanW / 2, -spanH / 2, spanW, spanH);
+      ctx.restore();
+    }
+
+    function drawMouthArtwork(landmarks, nosePoint) {
+      const sprite = state.mouthOpen ? state.sprites.mouthOpen : state.sprites.mouthClosed;
+      if (!sprite) return;
+      const baseHeadBox = getAssetBox(landmarks, nosePoint, state.art.head, 2.15, 2.05, -0.03);
+      const mouthCfg = state.art.mouth;
+      const distFactor = state.smoothedDistanceScale;
+      const w = baseHeadBox.w * mouthCfg.scale * 0.55 * (mouthCfg.width ?? 1);
+      const h = baseHeadBox.h * mouthCfg.scale * 0.35 * (mouthCfg.height ?? 1);
+      const turnSign = state.horizontalDirection === "left" ? -1 : state.horizontalDirection === "right" ? 1 : 0;
+      const x = baseHeadBox.x + turnSign * baseHeadBox.w * 0.055 + (mouthCfg.x / 100) * baseHeadBox.w * 0.5 * distFactor;
+      const y = baseHeadBox.y + (mouthCfg.y / 100) * baseHeadBox.h * 0.5 * distFactor;
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(state.hairMotion.rotation * 0.15);
+      if (mouthCfg.flipX) ctx.scale(-1, 1);
+      ctx.drawImage(sprite, -w / 2, -h / 2, w, h);
+      ctx.restore();
+    }
+
+    function drawAvatarLayers(gazeX, landmarks, nosePoint) {
+      let drawnEars = false;
+      for (const layer of state.layerOrder) {
+        if (layer === "earLeft" || layer === "earRight") {
+          if (!drawnEars) {
+            drawEarsUnderHead(landmarks, nosePoint);
+            drawnEars = true;
+          }
+        } else {
+          switch (layer) {
+            case "collarBack": drawCollarBack(landmarks, nosePoint); break;
+            case "body": drawBody(landmarks, nosePoint); break;
+            case "collarOver": drawCollarOver(landmarks, nosePoint); break;
+            case "hairBack": drawBackHair(landmarks, nosePoint); break;
+            case "head": drawHeadArtwork(landmarks, nosePoint); break;
+            case "mouth": drawMouthArtwork(landmarks, nosePoint); break;
+            case "eyes": drawEyeArtwork(gazeX, landmarks, nosePoint); break;
+            case "blink": drawBlinkArtwork(gazeX, landmarks, nosePoint); break;
+            case "hairTop": drawFrontHair(landmarks, nosePoint); break;
+            case "horns": drawHornsArtwork(landmarks, nosePoint); break;
+            case "hat": drawHatArtwork(landmarks, nosePoint); break;
+          }
+        }
+      }
+    }
+
+    function renderStandbyAvatar() {
+      if (!state.running && state.spritesLoaded) {
+        overlay.width = window.innerWidth || 1280;
+        overlay.height = window.innerHeight || 720;
+        ctx.clearRect(0, 0, overlay.width, overlay.height);
+        updateMicVolume();
+        updateBlinkState(performance.now(), false);
+        drawAvatarLayers(0, null, null);
+      }
+    }
+
+    function onResults(results) {
+      updateMicVolume();
+      ctx.clearRect(0, 0, overlay.width, overlay.height);
+
+      const landmarks = results.multiFaceLandmarks?.[0];
+      if (!landmarks) {
+        resetTrackingState();
+        updateBlinkState(performance.now(), false);
+        drawAvatarLayers(0, null, null);
+        return;
+      }
+
+      detectCameraBlink(landmarks);
+      updateBlinkState(performance.now(), true);
+
+      const left = measureEye(landmarks, [473, 474, 475, 476, 477], [263, 362], [386, 374]);
+      const right = measureEye(landmarks, [468, 469, 470, 471, 472], [33, 133], [159, 145]);
+      state.latest = { x: (left.x + right.x) / 2, y: (left.y + right.y) / 2 };
+
+      const { x } = updateGaze(state.latest.x, state.latest.y, measureHeadTurn(landmarks));
+      state.filteredNose = landmarks[1] ? smoothPoint(state.filteredNose, landmarks[1], 0.5) : null;
+
+      updateHairAndEarMotion(landmarks, state.filteredNose);
+      drawAvatarLayers(x, landmarks, state.filteredNose);
+    }
+
+    async function processFrames() {
+      if (!state.running) return;
+      if (
+        video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
+        video.currentTime !== state.lastVideoTime &&
+        !state.processing
+      ) {
+        state.lastVideoTime = video.currentTime;
+        state.processing = true;
+        try {
+          await state.tracker.send({ image: video });
+        } catch {
+          stopCamera();
+          renderStandbyAvatar();
+          return;
+        } finally {
+          state.processing = false;
+        }
+      }
+      if (state.running) state.frameRequest = requestAnimationFrame(processFrames);
+    }
+
+    async function startCamera() {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia || typeof FaceMesh === "undefined") {
+          renderStandbyAvatar();
+          return;
+        }
+
+        await loadSprites();
+        state.stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }
+        });
+        video.srcObject = state.stream;
+        await video.play().catch(() => {});
+        await startMicrophone();
+
+        overlay.width = video.videoWidth || window.innerWidth || 1280;
+        overlay.height = video.videoHeight || window.innerHeight || 720;
+
+        state.tracker = new FaceMesh({
+          locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/${file}`
+        });
+        state.tracker.setOptions({
+          maxNumFaces: 1,
+          refineLandmarks: true,
+          minDetectionConfidence: 0.55,
+          minTrackingConfidence: 0.55
+        });
+        state.tracker.onResults(onResults);
+
+        state.running = true;
+        resetTrackingState();
+        processFrames();
+      } catch {
+        stopCamera();
+        renderStandbyAvatar();
+      }
+    }
+
+    function stopCamera() {
+      state.running = false;
+      cancelAnimationFrame(state.frameRequest);
+      state.stream?.getTracks().forEach((track) => track.stop());
+      state.stream = null;
+      stopMicrophone();
+      video.pause();
+      video.srcObject = null;
+      state.tracker?.close();
+      state.tracker = null;
+      state.processing = false;
+      ctx.clearRect(0, 0, overlay.width, overlay.height);
+    }
+
+    window.addEventListener("pointerdown", unlockAudioOnGesture, { passive: true });
+    window.addEventListener("keydown", unlockAudioOnGesture, { passive: true });
+    window.addEventListener("resize", renderStandbyAvatar);
+    window.addEventListener("pagehide", stopCamera);
+
+    loadSprites().then(() => {
+      renderStandbyAvatar();
+      startCamera();
+    });
+  </script>
+</body>
+</html>
